@@ -1,0 +1,30 @@
+# Node.js
+node_modules/
+npm-debug.log
+yarn-error.log
+yarn-debug.log
+
+# React Native
+frontend/.expo/
+*.jks
+*.key
+*.orig.*
+
+# Android
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/.idea/
+frontend/android/local.properties
+*.iml
+.cxx/
+
+# Backend
+backend/dist/
+backend/coverage/
+.env
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+*.log
