@@ -4,9 +4,8 @@
  */
 
 import { create } from 'zustand';
-import { getDatabase } from '@core/database';
-import { Screenshot } from '@core/types';
-import { ScreenshotDAO } from '../../scanner/data';
+import { Screenshot, Category } from '@core/types';
+import { apiClient } from '@core/api';
 
 export interface HomeStats {
   totalCount: number;
@@ -31,7 +30,6 @@ interface HomeState {
   loadHomeData: () => Promise<void>;
 }
 
-const screenshotDAO = new ScreenshotDAO();
 
 export const useHomeStore = create<HomeState>((set) => ({
   recentScreenshots: [],
@@ -42,72 +40,46 @@ export const useHomeStore = create<HomeState>((set) => ({
   loadHomeData: async () => {
     set({ isLoading: true, error: null });
     try {
-      const db = getDatabase();
+      // 1. Get recent screenshots
+      const screenshotsRes = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      const recentScreenshots = (screenshotsRes.data || []).slice(0, 10);
 
-      // 1. Get recent screenshots using DAO (latest 10)
-      const paginatedResult = await screenshotDAO.getPaginated(1, 10);
-      const recentScreenshots = paginatedResult.data;
+      // 2. Get analytics stats
+      const statsRes = await apiClient.get<{ success: boolean; data: any }>('/analytics/stats');
+      const backendStats = statsRes.data;
 
-      // 2. Get storage & duplicate stats
-      const totalRes = db.execute(
-        `SELECT COUNT(*) as count, COALESCE(SUM(size_bytes), 0) as total_size FROM screenshots`
-      );
-      const totalRow = totalRes.rows?.item(0);
-      const totalCount = totalRow?.count || 0;
-      const totalSize = totalRow?.total_size || 0;
+      // 3. Get categories to build the categoriesCount UI list
+      const catRes = await apiClient.get<{ success: boolean; data: Category[] }>('/categories');
+      const categoriesData = catRes.data || [];
 
-      const dupRes = db.execute(
-        `SELECT COUNT(*) as count, COALESCE(SUM(size_bytes), 0) as total_size FROM screenshots WHERE is_duplicate = 1`
-      );
-      const dupRow = dupRes.rows?.item(0);
-      const duplicateCount = dupRow?.count || 0;
-      const duplicateSize = dupRow?.total_size || 0;
+      // Uncategorized count
+      const uncategorizedCount = backendStats.categoryDistribution['uncategorized'] || 0;
 
-      // 3. Get uncategorized count
-      // Find category ID for uncategorized
-      const uncatCatRes = db.execute(`SELECT id FROM categories WHERE slug = 'uncategorized'`);
-      const uncatCatId = uncatCatRes.rows && uncatCatRes.rows.length > 0 ? uncatCatRes.rows.item(0).id : null;
-      
-      const uncatRes = db.execute(
-        `SELECT COUNT(*) as count FROM screenshots WHERE category_id IS NULL OR category_id = ?`,
-        [uncatCatId]
-      );
-      const uncategorizedCount = uncatRes.rows?.item(0)?.count || 0;
+      // Filter and map categories for top 4
+      const categoryStats = (categoriesData as any[])
+        .filter((c: any) => c.slug !== 'uncategorized')
+        .map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          color: c.color,
+          count: backendStats.categoryDistribution[c.slug] || 0,
+        }))
+        .filter((c: any) => c.count > 0)
+        .sort((a: any, b: any) => b.count - a.count)
+        .slice(0, 4);
 
-      // 4. Get category counts with details
-      const catRes = db.execute(`
-        SELECT c.id, c.name, c.color, COUNT(s.id) as count
-        FROM categories c
-        JOIN screenshots s ON c.id = s.category_id
-        WHERE c.slug != 'uncategorized'
-        GROUP BY c.id
-        ORDER BY count DESC
-        LIMIT 4
-      `);
-
-      const categoriesCount: HomeStats['categoriesCount'] = [];
-      if (catRes.rows) {
-        for (let i = 0; i < catRes.rows.length; i++) {
-          const row = catRes.rows.item(i);
-          categoriesCount.push({
-            id: row.id,
-            name: row.name,
-            color: row.color,
-            count: row.count || 0,
-          });
-        }
-      }
+      const stats: HomeStats = {
+        totalCount: backendStats.totalScreenshots || 0,
+        totalSize: backendStats.totalSizeBytes || 0,
+        duplicateCount: backendStats.duplicateCount || 0,
+        duplicateSize: backendStats.duplicateSizeBytes || 0,
+        uncategorizedCount,
+        categoriesCount: categoryStats,
+      };
 
       set({
         recentScreenshots,
-        stats: {
-          totalCount,
-          totalSize,
-          duplicateCount,
-          duplicateSize,
-          uncategorizedCount,
-          categoriesCount,
-        },
+        stats,
         isLoading: false,
       });
     } catch (err) {

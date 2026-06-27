@@ -4,10 +4,10 @@
  */
 
 import { create } from 'zustand';
-import { getDatabase } from '@core/database';
 import { Category, CategorySlug, Screenshot, Result } from '@core/types';
 import { CATEGORIES } from '@core/constants';
 import { success, failure } from '@core/utils';
+import { apiClient } from '../../core/api';
 
 // ─── Domain ─────────────────────────────────────────────────────────
 
@@ -133,117 +133,14 @@ export class CategorizationEngine {
   }
 }
 
-// ─── Category DAO ───────────────────────────────────────────────────
-
-export class CategoryDAO {
-  async getAll(): Promise<Category[]> {
-    const db = getDatabase();
-    const result = db.execute(`
-      SELECT c.*, COUNT(s.id) as screenshot_count
-      FROM categories c
-      LEFT JOIN screenshots s ON c.id = s.category_id
-      GROUP BY c.id
-      ORDER BY c.name ASC
-    `);
-
-    const categories: Category[] = [];
-    if (result.rows) {
-      for (let i = 0; i < result.rows.length; i++) {
-        const row = result.rows.item(i);
-        categories.push({
-          id: row.id,
-          name: row.name,
-          slug: row.slug,
-          icon: row.icon,
-          color: row.color,
-          isSystem: Boolean(row.is_system),
-          screenshotCount: row.screenshot_count ?? 0,
-          createdAt: row.created_at,
-        });
-      }
-    }
-    return categories;
-  }
-
-  async getById(id: string): Promise<Category | null> {
-    const db = getDatabase();
-    const result = db.execute(
-      `SELECT c.*, COUNT(s.id) as screenshot_count
-       FROM categories c
-       LEFT JOIN screenshots s ON c.id = s.category_id
-       WHERE c.id = ?
-       GROUP BY c.id`,
-      [id],
-    );
-
-    if (result.rows && result.rows.length > 0) {
-      const row = result.rows.item(0);
-      return {
-        id: row.id,
-        name: row.name,
-        slug: row.slug,
-        icon: row.icon,
-        color: row.color,
-        isSystem: Boolean(row.is_system),
-        screenshotCount: row.screenshot_count ?? 0,
-        createdAt: row.created_at,
-      };
-    }
-    return null;
-  }
-
-  async getBySlug(slug: string): Promise<Category | null> {
-    const db = getDatabase();
-    const result = db.execute(
-      'SELECT * FROM categories WHERE slug = ?',
-      [slug],
-    );
-
-    if (result.rows && result.rows.length > 0) {
-      const row = result.rows.item(0);
-      return {
-        id: row.id,
-        name: row.name,
-        slug: row.slug,
-        icon: row.icon,
-        color: row.color,
-        isSystem: Boolean(row.is_system),
-        screenshotCount: 0,
-        createdAt: row.created_at,
-      };
-    }
-    return null;
-  }
-
-  async getCounts(): Promise<Record<string, number>> {
-    const db = getDatabase();
-    const result = db.execute(`
-      SELECT category_id, COUNT(*) as count
-      FROM screenshots
-      WHERE category_id IS NOT NULL
-      GROUP BY category_id
-    `);
-
-    const counts: Record<string, number> = {};
-    if (result.rows) {
-      for (let i = 0; i < result.rows.length; i++) {
-        const row = result.rows.item(i);
-        counts[row.category_id] = row.count;
-      }
-    }
-    return counts;
-  }
-}
 
 // ─── Categorization Repository ──────────────────────────────────────
 
 export class CategorizationRepositoryImpl implements ICategorizationRepository {
   private engine: CategorizationEngine;
-  private categoryDAO: CategoryDAO;
 
   constructor() {
     this.engine = new CategorizationEngine();
-    this.categoryDAO = new CategoryDAO();
   }
 
   async categorizeScreenshot(
@@ -252,14 +149,11 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
   ): Promise<Result<CategorySlug>> {
     try {
       const { category } = this.engine.categorize(ocrText);
-      const categoryData = await this.categoryDAO.getBySlug(category);
+      const catRes = await apiClient.get<{ success: boolean; data: Category[] }>('/categories');
+      const categoryData = (catRes.data || []).find(c => c.slug === category);
 
       if (categoryData) {
-        const db = getDatabase();
-        db.execute(
-          'UPDATE screenshots SET category_id = ? WHERE id = ?',
-          [categoryData.id, screenshot.id],
-        );
+        await apiClient.put(`/screenshots/${screenshot.id}`, { categoryId: categoryData.id });
       }
 
       return success(category);
@@ -270,8 +164,8 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
 
   async getAllCategories(): Promise<Result<Category[]>> {
     try {
-      const categories = await this.categoryDAO.getAll();
-      return success(categories);
+      const catRes = await apiClient.get<{ success: boolean; data: Category[] }>('/categories');
+      return success(catRes.data || []);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get categories'));
     }
@@ -279,8 +173,8 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
 
   async getCategoryById(id: string): Promise<Result<Category | null>> {
     try {
-      const category = await this.categoryDAO.getById(id);
-      return success(category);
+      const catRes = await apiClient.get<{ success: boolean; data: Category }>(`/categories/${id}`);
+      return success(catRes.data || null);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get category'));
     }
@@ -288,8 +182,9 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
 
   async getCategoryCounts(): Promise<Result<Record<string, number>>> {
     try {
-      const counts = await this.categoryDAO.getCounts();
-      return success(counts);
+      // In a real API, there might be a direct endpoint for counts, but for now we rely on analytics
+      const statsRes = await apiClient.get<{ success: boolean; data: any }>('/analytics/stats');
+      return success(statsRes.data?.categoryDistribution || {});
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get counts'));
     }
@@ -300,11 +195,7 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
     categoryId: string,
   ): Promise<Result<void>> {
     try {
-      const db = getDatabase();
-      db.execute(
-        'UPDATE screenshots SET category_id = ? WHERE id = ?',
-        [categoryId, screenshotId],
-      );
+      await apiClient.put(`/screenshots/${screenshotId}`, { categoryId });
       return success(undefined);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to update category'));
@@ -316,17 +207,15 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
   ): Promise<Result<number>> {
     try {
       let categorized = 0;
-      const db = getDatabase();
+      const catRes = await apiClient.get<{ success: boolean; data: Category[] }>('/categories');
+      const allCategories = catRes.data || [];
 
       for (const { id, ocrText } of screenshots) {
         const { category } = this.engine.categorize(ocrText);
-        const categoryData = await this.categoryDAO.getBySlug(category);
+        const categoryData = allCategories.find(c => c.slug === category);
 
         if (categoryData && category !== 'uncategorized') {
-          db.execute(
-            'UPDATE screenshots SET category_id = ? WHERE id = ?',
-            [categoryData.id, id],
-          );
+          await apiClient.put(`/screenshots/${id}`, { categoryId: categoryData.id });
           categorized++;
         }
       }

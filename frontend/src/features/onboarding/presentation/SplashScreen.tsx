@@ -102,9 +102,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
           <HeadlineLarge color="#FFFFFF" style={styles.title}>
             SnapSort
           </HeadlineLarge>
-          <BodyMedium color={theme.colors.onSurfaceVariant} style={styles.subtitle}>
-            Your AI Screenshot Organizer
-          </BodyMedium>
         </Animated.View>
       </View>
     </View>

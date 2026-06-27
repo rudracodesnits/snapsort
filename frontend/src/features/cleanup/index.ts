@@ -4,10 +4,10 @@
  */
 
 import { create } from 'zustand';
-import { getDatabase } from '@core/database';
-import { CleanupStats, RecommendedDeletion, Result } from '@core/types';
+import { CleanupStats, RecommendedDeletion, Result, Screenshot } from '@core/types';
 import { CLEANUP } from '@core/constants';
 import { formatBytes, success, failure } from '@core/utils';
+import { apiClient } from '../../core/api';
 
 // ─── Domain ─────────────────────────────────────────────────────────
 
@@ -23,61 +23,29 @@ export interface ICleanupRepository {
  */
 export class StorageAnalyzer {
   async analyze(): Promise<CleanupStats> {
-    const db = getDatabase();
+    const statsRes = await apiClient.get<{ success: boolean; data: any }>('/analytics/stats');
+    const backendStats = statsRes.data;
 
-    // Total stats
-    const totalResult = db.execute(
-      `SELECT COUNT(*) as count, COALESCE(SUM(size_bytes), 0) as total_size
-       FROM screenshots`,
-    );
-    const totalRow = totalResult.rows?.item(0);
-    const totalScreenshots = totalRow?.count ?? 0;
-    const totalSizeBytes = totalRow?.total_size ?? 0;
+    const screenshotsRes = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+    const allScreenshots = screenshotsRes.data || [];
 
-    // Duplicate stats
-    const dupResult = db.execute(
-      `SELECT COUNT(*) as count, COALESCE(SUM(size_bytes), 0) as total_size
-       FROM screenshots WHERE is_duplicate = 1`,
-    );
-    const dupRow = dupResult.rows?.item(0);
-    const duplicateCount = dupRow?.count ?? 0;
-    const duplicateSizeBytes = dupRow?.total_size ?? 0;
+    const totalScreenshots = backendStats.totalScreenshots || 0;
+    const totalSizeBytes = backendStats.totalSizeBytes || 0;
+    const duplicateCount = backendStats.duplicateCount || 0;
+    const duplicateSizeBytes = backendStats.duplicateSizeBytes || 0;
 
-    // Old screenshots (> 90 days)
     const oldThreshold = Date.now() - CLEANUP.OLD_SCREENSHOT_DAYS * 24 * 60 * 60 * 1000;
-    const oldResult = db.execute(
-      `SELECT COUNT(*) as count, COALESCE(SUM(size_bytes), 0) as total_size
-       FROM screenshots WHERE created_at < ? AND is_favorite = 0`,
-      [oldThreshold],
-    );
-    const oldRow = oldResult.rows?.item(0);
-    const oldScreenshotsCount = oldRow?.count ?? 0;
-    const oldScreenshotsSizeBytes = oldRow?.total_size ?? 0;
+    const oldScreenshots = allScreenshots.filter(s => s.createdAt < oldThreshold && !s.isFavorite);
+    const oldScreenshotsCount = oldScreenshots.length;
+    const oldScreenshotsSizeBytes = oldScreenshots.reduce((acc, s) => acc + (s.sizeBytes || 0), 0);
 
-    // Categorized vs uncategorized
-    const catResult = db.execute(
-      `SELECT
-         COUNT(CASE WHEN category_id IS NOT NULL THEN 1 END) as categorized,
-         COUNT(CASE WHEN category_id IS NULL THEN 1 END) as uncategorized
-       FROM screenshots`,
-    );
-    const catRow = catResult.rows?.item(0);
-    const categorizedCount = catRow?.categorized ?? 0;
-    const uncategorizedCount = catRow?.uncategorized ?? 0;
+    const categorizedCount = allScreenshots.filter(s => s.categoryId && s.categoryId !== 'uncategorized').length;
+    const uncategorizedCount = allScreenshots.length - categorizedCount;
 
-    // OCR stats
-    const ocrResult = db.execute(
-      `SELECT
-         COUNT(DISTINCT o.screenshot_id) as processed,
-         (SELECT COUNT(*) FROM screenshots) - COUNT(DISTINCT o.screenshot_id) as pending
-       FROM ocr_results o`,
-    );
-    const ocrRow = ocrResult.rows?.item(0);
-    const ocrProcessedCount = ocrRow?.processed ?? 0;
-    const ocrPendingCount = ocrRow?.pending ?? 0;
+    const ocrProcessedCount = backendStats.ocrProcessedCount || 0;
+    const ocrPendingCount = backendStats.ocrPendingCount || 0;
 
-    // Generate recommendations
-    const recommendedDeletions = await this.generateRecommendations(db);
+    const recommendedDeletions = this.generateRecommendations(allScreenshots, oldThreshold);
 
     return {
       totalScreenshots,
@@ -94,24 +62,17 @@ export class StorageAnalyzer {
     };
   }
 
-  private async generateRecommendations(
-    db: ReturnType<typeof getDatabase>,
-  ): Promise<RecommendedDeletion[]> {
+  private generateRecommendations(
+    screenshots: Screenshot[],
+    oldThreshold: number,
+  ): RecommendedDeletion[] {
     const recommendations: RecommendedDeletion[] = [];
 
     // Recommend deleting duplicates
-    const dupIds = db.execute(
-      `SELECT id, size_bytes FROM screenshots
-       WHERE is_duplicate = 1 AND is_favorite = 0
-       LIMIT 100`,
-    );
-    if (dupIds.rows && dupIds.rows.length > 0) {
-      const ids: string[] = [];
-      let savings = 0;
-      for (let i = 0; i < dupIds.rows.length; i++) {
-        ids.push(dupIds.rows.item(i).id);
-        savings += dupIds.rows.item(i).size_bytes;
-      }
+    const dupScreenshots = screenshots.filter(s => s.isDuplicate && !s.isFavorite).slice(0, 100);
+    if (dupScreenshots.length > 0) {
+      const ids = dupScreenshots.map(s => s.id);
+      const savings = dupScreenshots.reduce((acc, s) => acc + (s.sizeBytes || 0), 0);
       recommendations.push({
         type: 'duplicate',
         screenshotIds: ids,
@@ -121,20 +82,10 @@ export class StorageAnalyzer {
     }
 
     // Recommend deleting old screenshots
-    const oldThreshold = Date.now() - CLEANUP.OLD_SCREENSHOT_DAYS * 24 * 60 * 60 * 1000;
-    const oldIds = db.execute(
-      `SELECT id, size_bytes FROM screenshots
-       WHERE created_at < ? AND is_favorite = 0
-       LIMIT 100`,
-      [oldThreshold],
-    );
-    if (oldIds.rows && oldIds.rows.length > 0) {
-      const ids: string[] = [];
-      let savings = 0;
-      for (let i = 0; i < oldIds.rows.length; i++) {
-        ids.push(oldIds.rows.item(i).id);
-        savings += oldIds.rows.item(i).size_bytes;
-      }
+    const oldScreens = screenshots.filter(s => s.createdAt < oldThreshold && !s.isFavorite).slice(0, 100);
+    if (oldScreens.length > 0) {
+      const ids = oldScreens.map(s => s.id);
+      const savings = oldScreens.reduce((acc, s) => acc + (s.sizeBytes || 0), 0);
       recommendations.push({
         type: 'old',
         screenshotIds: ids,
@@ -144,20 +95,14 @@ export class StorageAnalyzer {
     }
 
     // Recommend deleting large files
-    const largeIds = db.execute(
-      `SELECT id, size_bytes FROM screenshots
-       WHERE size_bytes > ? AND is_favorite = 0
-       ORDER BY size_bytes DESC
-       LIMIT 50`,
-      [CLEANUP.LARGE_FILE_BYTES],
-    );
-    if (largeIds.rows && largeIds.rows.length > 0) {
-      const ids: string[] = [];
-      let savings = 0;
-      for (let i = 0; i < largeIds.rows.length; i++) {
-        ids.push(largeIds.rows.item(i).id);
-        savings += largeIds.rows.item(i).size_bytes;
-      }
+    const largeScreens = screenshots
+      .filter(s => (s.sizeBytes || 0) > CLEANUP.LARGE_FILE_BYTES && !s.isFavorite)
+      .sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0))
+      .slice(0, 50);
+      
+    if (largeScreens.length > 0) {
+      const ids = largeScreens.map(s => s.id);
+      const savings = largeScreens.reduce((acc, s) => acc + (s.sizeBytes || 0), 0);
       recommendations.push({
         type: 'large',
         screenshotIds: ids,
@@ -190,13 +135,12 @@ export class CleanupRepositoryImpl implements ICleanupRepository {
 
   async executeCleanup(screenshotIds: string[]): Promise<Result<number>> {
     try {
-      const db = getDatabase();
-      const placeholders = screenshotIds.map(() => '?').join(',');
-      const result = db.execute(
-        `DELETE FROM screenshots WHERE id IN (${placeholders})`,
-        screenshotIds,
-      );
-      return success(result.rowsAffected ?? 0);
+      let count = 0;
+      for (const id of screenshotIds) {
+        await apiClient.delete(`/screenshots/${id}`);
+        count++;
+      }
+      return success(count);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Cleanup failed'));
     }

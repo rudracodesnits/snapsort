@@ -7,14 +7,10 @@ import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import { Screenshot, PaginatedResponse, Result } from '@core/types';
 import { generateId, isScreenshotFilename, success, failure } from '@core/utils';
 import { IScannerRepository, ScreenshotFilters, createScreenshot } from '../domain';
-import { ScreenshotDAO } from './ScreenshotDAO';
+import { apiClient } from '@core/api';
 
 export class ScannerRepositoryImpl implements IScannerRepository {
-  private dao: ScreenshotDAO;
-
-  constructor(dao?: ScreenshotDAO) {
-    this.dao = dao ?? new ScreenshotDAO();
-  }
+  constructor() {}
 
   /**
    * Scan device gallery using CameraRoll API
@@ -43,8 +39,8 @@ export class ScannerRepositoryImpl implements IScannerRepository {
 
         // Filter: only screenshots (by filename pattern or all images)
         if (isScreenshotFilename(filename)) {
-          // Check if already imported
-          const exists = await this.dao.existsByUri(photo.image.uri);
+          // TODO: Check if already imported via API
+          const exists = await this.existsByUri(photo.image.uri);
           if (exists) continue;
 
           const screenshot = createScreenshot({
@@ -75,11 +71,15 @@ export class ScannerRepositoryImpl implements IScannerRepository {
   }
 
   /**
-   * Save screenshots to SQLite
+   * Save screenshots to backend
    */
   async saveScreenshots(screenshots: Screenshot[]): Promise<Result<number>> {
     try {
-      const count = await this.dao.insertBatch(screenshots);
+      let count = 0;
+      for (const screenshot of screenshots) {
+        await apiClient.post('/screenshots', screenshot);
+        count++;
+      }
       return success(count);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to save screenshots'));
@@ -87,7 +87,7 @@ export class ScannerRepositoryImpl implements IScannerRepository {
   }
 
   /**
-   * Get paginated screenshots
+   * Get paginated screenshots from backend
    */
   async getScreenshots(
     page: number,
@@ -95,31 +95,52 @@ export class ScannerRepositoryImpl implements IScannerRepository {
     filters?: ScreenshotFilters,
   ): Promise<Result<PaginatedResponse<Screenshot>>> {
     try {
-      const result = await this.dao.getPaginated(page, pageSize, filters);
-      return success(result);
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots', {
+        categoryId: filters?.categoryId,
+        isFavorite: filters?.isFavorite,
+        isArchived: filters?.isArchived,
+        isDuplicate: filters?.isDuplicate,
+      });
+
+      // Mock pagination since backend doesn't support it yet
+      const allData = response.data || [];
+      const startIndex = (page - 1) * pageSize;
+      const paginatedData = allData.slice(startIndex, startIndex + pageSize);
+
+      return success({
+        data: paginatedData,
+        meta: {
+          totalItems: allData.length,
+          page,
+          pageSize,
+          totalPages: Math.ceil(allData.length / pageSize),
+          hasNextPage: startIndex + pageSize < allData.length,
+          hasPreviousPage: page > 1,
+        },
+      });
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get screenshots'));
     }
   }
 
   /**
-   * Get screenshot by ID
+   * Get screenshot by ID from backend
    */
   async getScreenshotById(id: string): Promise<Result<Screenshot | null>> {
     try {
-      const screenshot = await this.dao.getById(id);
-      return success(screenshot);
+      const response = await apiClient.get<{ success: boolean; data: Screenshot }>(`/screenshots/${id}`);
+      return success(response.data);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get screenshot'));
     }
   }
 
   /**
-   * Update a screenshot
+   * Update a screenshot on backend
    */
   async updateScreenshot(id: string, updates: Partial<Screenshot>): Promise<Result<void>> {
     try {
-      await this.dao.update(id, updates);
+      await apiClient.put(`/screenshots/${id}`, updates);
       return success(undefined);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to update screenshot'));
@@ -127,11 +148,15 @@ export class ScannerRepositoryImpl implements IScannerRepository {
   }
 
   /**
-   * Delete screenshots
+   * Delete screenshots on backend
    */
   async deleteScreenshots(ids: string[]): Promise<Result<number>> {
     try {
-      const count = await this.dao.deleteByIds(ids);
+      let count = 0;
+      for (const id of ids) {
+        await apiClient.delete(`/screenshots/${id}`);
+        count++;
+      }
       return success(count);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to delete screenshots'));
@@ -139,55 +164,62 @@ export class ScannerRepositoryImpl implements IScannerRepository {
   }
 
   /**
-   * Get total count
+   * Get total count from backend
    */
   async getTotalCount(): Promise<Result<number>> {
     try {
-      const count = await this.dao.getTotalCount();
-      return success(count);
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      return success(response.data?.length || 0);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get count'));
     }
   }
 
   /**
-   * Toggle favorite
+   * Toggle favorite on backend
    */
   async toggleFavorite(id: string): Promise<Result<boolean>> {
     try {
-      const isFavorite = await this.dao.toggleFavorite(id);
-      return success(isFavorite);
+      const response = await apiClient.post<{ success: boolean; data: { isFavorite: boolean } }>(`/screenshots/${id}/toggle-favorite`);
+      return success(response.data.isFavorite);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to toggle favorite'));
     }
   }
 
   /**
-   * Toggle archive
+   * Toggle archive on backend
    */
   async toggleArchive(id: string): Promise<Result<boolean>> {
     try {
-      const isArchived = await this.dao.toggleArchive(id);
-      return success(isArchived);
+      const response = await apiClient.post<{ success: boolean; data: { isArchived: boolean } }>(`/screenshots/${id}/toggle-archive`);
+      return success(response.data.isArchived);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to toggle archive'));
     }
   }
 
   /**
-   * Check URI existence
+   * Check URI existence on backend
    */
   async existsByUri(uri: string): Promise<boolean> {
-    return this.dao.existsByUri(uri);
+    try {
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      return response.data?.some((s: any) => s.uri === uri) ?? false;
+    } catch {
+      return false;
+    }
   }
 
   /**
-   * Get unprocessed screenshots for OCR
+   * Get unprocessed screenshots for OCR from backend
    */
   async getUnprocessedScreenshots(limit: number): Promise<Result<Screenshot[]>> {
     try {
-      const screenshots = await this.dao.getUnprocessed(limit);
-      return success(screenshots);
+      // In a real app we'd have a specific endpoint, but here we can just fetch and filter
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      const unprocessed = (response.data || []).filter((s: any) => !s.ocrText).slice(0, limit);
+      return success(unprocessed);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get unprocessed'));
     }
