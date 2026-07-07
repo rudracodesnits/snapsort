@@ -1,6 +1,6 @@
 /**
  * SnapSort AI — Typography Components
- * Pre-styled text components following the MD3 type scale
+ * Pre-styled text components following the refined type scale
  */
 
 import React, { ReactNode } from 'react';
@@ -56,6 +56,12 @@ export const LabelLarge = createTextComponent('labelLarge');
 export const LabelMedium = createTextComponent('labelMedium');
 export const LabelSmall = createTextComponent('labelSmall');
 
+/** Overline — for section headers, category labels (uppercase + tracked) */
+export const Overline = createTextComponent('overline');
+
+/** Numeric — for large stat numbers, storage sizes */
+export const Numeric = createTextComponent('numeric');
+
 /**
  * Generic Typography component with variant prop
  */
@@ -79,6 +85,8 @@ const variantMap = {
   labelLarge: LabelLarge,
   labelMedium: LabelMedium,
   labelSmall: LabelSmall,
+  overline: Overline,
+  numeric: Numeric,
 } as const;
 
 export const Typography: React.FC<GenericTypographyProps> = ({

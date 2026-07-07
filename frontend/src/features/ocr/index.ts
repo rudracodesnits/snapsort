@@ -3,7 +3,7 @@
  * Text extraction using Google ML Kit, queue-based processing, and SQLite persistence
  */
 
-import { getDatabase } from '@core/database';
+import { apiClient } from '@core/api';
 import { OCRResult, OCRQueueItem, Result, Screenshot } from '@core/types';
 import { OCR } from '@core/constants';
 import { generateId, success, failure, chunk, sleep } from '@core/utils';
@@ -91,78 +91,38 @@ export class TextExtractor {
 
 export class OCRResultDAO {
   async insert(ocrResult: OCRResult): Promise<void> {
-    const db = getDatabase();
-    db.execute(
-      `INSERT OR REPLACE INTO ocr_results
-        (id, screenshot_id, extracted_text, processed_at, confidence, language, blocks_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        ocrResult.id,
-        ocrResult.screenshotId,
-        ocrResult.extractedText,
-        ocrResult.processedAt,
-        ocrResult.confidence,
-        ocrResult.language,
-        JSON.stringify(ocrResult.blocks),
-      ],
-    );
+    await apiClient.put(`/screenshots/${ocrResult.screenshotId}`, { ocrText: ocrResult.extractedText });
   }
 
   async getByScreenshotId(screenshotId: string): Promise<OCRResult | null> {
-    const db = getDatabase();
-    const result = db.execute(
-      'SELECT * FROM ocr_results WHERE screenshot_id = ?',
-      [screenshotId],
-    );
-
-    if (result.rows && result.rows.length > 0) {
-      const row = result.rows.item(0);
-      return {
-        id: row.id,
-        screenshotId: row.screenshot_id,
-        extractedText: row.extracted_text,
-        processedAt: row.processed_at,
-        confidence: row.confidence,
-        language: row.language,
-        blocks: JSON.parse(row.blocks_json ?? '[]'),
-      };
+    try {
+      const response = await apiClient.get<{ success: boolean; data: Screenshot }>(`/screenshots/${screenshotId}`);
+      const s = response.data;
+      if (s && s.ocrText) {
+        return {
+          id: s.id + '_ocr',
+          screenshotId: s.id,
+          extractedText: s.ocrText,
+          processedAt: s.modifiedAt,
+          confidence: 1.0,
+          language: null,
+          blocks: [],
+        };
+      }
+      return null;
+    } catch {
+      return null;
     }
-    return null;
   }
 
   async getProcessedCount(): Promise<number> {
-    const db = getDatabase();
-    const result = db.execute('SELECT COUNT(*) as count FROM ocr_results');
-    return result.rows?.item(0)?.count ?? 0;
-  }
-
-  async searchText(query: string, limit: number = 50): Promise<Array<{
-    screenshotId: string;
-    extractedText: string;
-    rank: number;
-  }>> {
-    const db = getDatabase();
-    const result = db.execute(
-      `SELECT screenshot_id, extracted_text, rank
-       FROM ocr_fts
-       WHERE ocr_fts MATCH ?
-       ORDER BY rank
-       LIMIT ?`,
-      [query, limit],
-    );
-
-    const results: Array<{ screenshotId: string; extractedText: string; rank: number }> = [];
-    if (result.rows) {
-      for (let i = 0; i < result.rows.length; i++) {
-        const row = result.rows.item(i);
-        results.push({
-          screenshotId: row.screenshot_id,
-          extractedText: row.extracted_text,
-          rank: row.rank,
-        });
-      }
+    try {
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      const screenshots = response.data || [];
+      return screenshots.filter((s) => s.ocrText).length;
+    } catch {
+      return 0;
     }
-    return results;
   }
 }
 
@@ -344,13 +304,13 @@ export class OCRRepositoryImpl implements IOCRRepository {
   }
 
   async getPendingCount(): Promise<number> {
-    const db = getDatabase();
-    const result = db.execute(
-      `SELECT COUNT(*) as count FROM screenshots s
-       LEFT JOIN ocr_results o ON s.id = o.screenshot_id
-       WHERE o.id IS NULL`,
-    );
-    return result.rows?.item(0)?.count ?? 0;
+    try {
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      const screenshots = response.data || [];
+      return screenshots.filter((s) => !s.ocrText).length;
+    } catch {
+      return 0;
+    }
   }
 }
 

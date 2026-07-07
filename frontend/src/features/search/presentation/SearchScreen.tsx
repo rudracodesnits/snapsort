@@ -1,6 +1,6 @@
 /**
  * SnapSort AI — Search Screen
- * Animated search with suggestions, history, and results
+ * Redesigned search with improved suggestion chips, history, and result cards
  */
 
 import React, { useCallback, useEffect, useMemo } from 'react';
@@ -22,6 +22,7 @@ import { SearchResult } from '@core/types';
 import { getCategoryColor } from '@core/utils';
 import {
   SearchBar,
+  SurfaceCard,
   ScreenshotThumbnail,
   EmptyState,
   SearchResultSkeleton,
@@ -29,14 +30,22 @@ import {
   BodyMedium,
   BodySmall,
   LabelMedium,
-  GlassCard,
+  LabelSmall,
+  Overline,
 } from '@shared/components';
 import { RootStackParamList } from '../../../app/navigation/types';
 import { useSearchStore } from '../index';
 
+const SUGGESTIONS = [
+  'React code snippets',
+  'Show all receipts',
+  'OTP screenshots',
+  'Amazon shopping',
+  'Study material',
+  'Booking tickets',
+];
 
 export const SearchScreen: React.FC = () => {
-
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -93,48 +102,46 @@ export const SearchScreen: React.FC = () => {
   const renderSearchResult = useCallback(
     ({ item, index }: { item: SearchResult; index: number }) => (
       <Animated.View
-        entering={FadeInDown.delay(index * 50).duration(300)}
-        style={{ marginBottom: 12 }}
+        entering={FadeInDown.delay(index * 45).duration(280)}
+        style={{ marginBottom: 10 }}
       >
-        <Pressable
+        <SurfaceCard
           onPress={() => navigation.navigate('ScreenshotDetail', { screenshot: item.screenshot })}
+          elevation={1}
+          padding={12}
+          style={styles.resultCard}
         >
-          <GlassCard style={styles.resultCard} padding={12} borderRadius={16}>
-            <View style={styles.resultItem}>
-              <ScreenshotThumbnail
-                uri={item.screenshot.uri}
-                width={80}
-                height={80}
-                style={styles.resultThumbnail}
-                showCategory={!!item.screenshot.categoryId}
-                categoryColor={getCategoryColor(item.screenshot.categoryId)}
-              />
-              <View style={styles.resultContent}>
-                <TitleSmall style={{ color: theme.colors.onSurface }} numberOfLines={1}>
-                  {item.screenshot.filename}
-                </TitleSmall>
-                {item.matchedText && (
-                  <BodySmall
-                    color={theme.colors.onSurfaceVariant}
-                    numberOfLines={2}
-                  >
-                    {item.matchedText}
-                  </BodySmall>
-                )}
-                <View style={styles.resultMeta}>
-                  <LabelMedium color={theme.colors.primary}>
+          <View style={styles.resultRow}>
+            <ScreenshotThumbnail
+              uri={item.screenshot.uri}
+              width={72}
+              height={72}
+              showCategory={!!item.screenshot.categoryId}
+              categoryColor={getCategoryColor(item.screenshot.categoryId)}
+              style={{ borderRadius: 10 }}
+            />
+            <View style={styles.resultContent}>
+              <TitleSmall numberOfLines={1}>{item.screenshot.filename}</TitleSmall>
+              {item.matchedText && (
+                <BodySmall color={theme.colors.onSurfaceVariant} numberOfLines={2}>
+                  {item.matchedText}
+                </BodySmall>
+              )}
+              <View style={styles.resultMeta}>
+                <View style={[styles.matchBadge, { backgroundColor: theme.colors.primaryMuted }]}>
+                  <LabelSmall color={theme.colors.primary} style={{ fontWeight: '600' }}>
                     {Math.round(item.relevanceScore * 100)}% match
-                  </LabelMedium>
-                  {item.matchedCategory && (
-                    <LabelMedium color={theme.colors.onSurfaceVariant}>
-                      • {item.matchedCategory}
-                    </LabelMedium>
-                  )}
+                  </LabelSmall>
                 </View>
+                {item.matchedCategory && (
+                  <LabelSmall color={theme.colors.onSurfaceVariant}>
+                    {item.matchedCategory}
+                  </LabelSmall>
+                )}
               </View>
             </View>
-          </GlassCard>
-        </Pressable>
+          </View>
+        </SurfaceCard>
       </Animated.View>
     ),
     [theme, navigation],
@@ -150,7 +157,7 @@ export const SearchScreen: React.FC = () => {
         <EmptyState
           variant="no-results"
           title="No Results Found"
-          description={`No screenshots match "${query}". Try different keywords.`}
+          description={`Nothing matched "${query}". Try a different search.`}
         />
       );
     }
@@ -160,20 +167,22 @@ export const SearchScreen: React.FC = () => {
         <View style={styles.preSearch}>
           {/* Recent searches */}
           {recentSearches.length > 0 && (
-            <Animated.View entering={FadeIn.delay(100)}>
-              <View style={styles.sectionHeader}>
-                <TitleSmall>Recent Searches</TitleSmall>
+            <Animated.View entering={FadeIn.delay(50).duration(300)} style={styles.recentSection}>
+              <View style={styles.sectionRow}>
+                <Overline color={theme.colors.onSurfaceVariant}>Recent</Overline>
                 <Pressable onPress={() => useSearchStore.getState().clearSearch()}>
                   <LabelMedium color={theme.colors.primary}>Clear</LabelMedium>
                 </Pressable>
               </View>
+
               {recentSearches.slice(0, 5).map((recent: string, i: number) => (
                 <Pressable
                   key={`recent-${i}`}
                   onPress={() => handleSubmit(recent)}
                   style={styles.historyItem}
+                  accessibilityRole="button"
                 >
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M12 8V12L15 15M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z"
                       stroke={theme.colors.onSurfaceVariant}
@@ -181,15 +190,14 @@ export const SearchScreen: React.FC = () => {
                       strokeLinecap="round"
                     />
                   </Svg>
-                  <BodyMedium
-                    color={theme.colors.onSurface}
-                    style={styles.historyText}
-                  >
+                  <BodyMedium color={theme.colors.onSurface} style={{ flex: 1 }}>
                     {recent}
                   </BodyMedium>
                   <Pressable
                     onPress={() => removeFromHistory(recent)}
-                    hitSlop={8}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${recent} from history`}
                   >
                     <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
                       <Path
@@ -206,32 +214,29 @@ export const SearchScreen: React.FC = () => {
           )}
 
           {/* Suggestion chips */}
-          <View style={styles.suggestionsSection}>
-            <TitleSmall style={styles.sectionTitle}>Try searching for</TitleSmall>
-            <View style={styles.suggestionChips}>
-              {[
-                'Find React code snippets',
-                'Show all receipts',
-                'OTP screenshots',
-                'Amazon shopping',
-                'Study material',
-                'Booking tickets',
-              ].map((suggestion: string, i: number) => (
+          <Animated.View entering={FadeIn.delay(100).duration(300)} style={styles.suggestionsSection}>
+            <Overline color={theme.colors.onSurfaceVariant} style={{ marginBottom: 10 }}>
+              Try searching for
+            </Overline>
+            <View style={styles.chipRow}>
+              {SUGGESTIONS.map((suggestion: string, i: number) => (
                 <Pressable
                   key={`suggestion-${i}`}
                   onPress={() => handleSubmit(suggestion)}
+                  accessibilityRole="button"
                   style={[
-                    styles.suggestionChip,
-                    { backgroundColor: theme.colors.surfaceContainer },
+                    styles.chip,
+                    {
+                      backgroundColor: theme.colors.surfaceContainer,
+                      borderColor: theme.colors.outlineVariant,
+                    },
                   ]}
                 >
-                  <LabelMedium color={theme.colors.onSurface}>
-                    {suggestion}
-                  </LabelMedium>
+                  <LabelMedium color={theme.colors.onSurface}>{suggestion}</LabelMedium>
                 </Pressable>
               ))}
             </View>
-          </View>
+          </Animated.View>
         </View>
       );
     }
@@ -255,27 +260,39 @@ export const SearchScreen: React.FC = () => {
         backgroundColor={theme.colors.background}
       />
 
-      <View style={[styles.searchContainer, { paddingTop: insets.top + 12 }]}>
+      {/* Search input */}
+      <View style={[styles.searchHeader, { paddingTop: insets.top + 14 }]}>
         <SearchBar
           value={query}
           onChangeText={handleQueryChange}
           onSubmit={handleSubmit}
           onClear={clearSearch}
-          placeholder='Search "receipts from Amazon"'
+          placeholder='Search screenshots by content...'
           testID="search-input"
         />
       </View>
 
-      {/* Inline suggestions */}
+      {/* Inline autocomplete suggestions */}
       {suggestions.length > 0 && query.length >= 2 && !hasSearched && (
-        <View style={[styles.inlineSuggestions, { backgroundColor: theme.colors.surfaceElevated }]}>
+        <View
+          style={[
+            styles.autocompleteContainer,
+            {
+              backgroundColor: theme.colors.surfaceElevated,
+              borderColor: theme.colors.outlineVariant,
+            },
+          ]}
+        >
           {suggestions.map((s: string, i: number) => (
             <Pressable
               key={`inline-${i}`}
               onPress={() => handleSuggestionPress(s)}
-              style={styles.inlineSuggestionItem}
+              style={[
+                styles.autocompleteItem,
+                i < suggestions.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.divider },
+              ]}
             >
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
                 <Path
                   d="M21 21L16.65 16.65M19 11C19 15.4183 15.4183 19 11 19C6.58172 19 3 15.4183 3 11C3 6.58172 6.58172 3 11 3C15.4183 3 19 6.58172 19 11Z"
                   stroke={theme.colors.onSurfaceVariant}
@@ -283,7 +300,7 @@ export const SearchScreen: React.FC = () => {
                   strokeLinecap="round"
                 />
               </Svg>
-              <BodyMedium color={theme.colors.onSurface} numberOfLines={1}>
+              <BodyMedium color={theme.colors.onSurface} numberOfLines={1} style={{ flex: 1 }}>
                 {s}
               </BodyMedium>
             </Pressable>
@@ -297,7 +314,7 @@ export const SearchScreen: React.FC = () => {
         keyExtractor={(item) => item.screenshot.id}
         ListHeaderComponent={renderHeader}
         contentContainerStyle={{
-          paddingHorizontal: 16,
+          paddingHorizontal: 20,
           paddingBottom: insets.bottom + 80,
         }}
         showsVerticalScrollIndicator={false}
@@ -307,68 +324,60 @@ export const SearchScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  searchContainer: {
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+  container: { flex: 1 },
+  searchHeader: {
+    paddingHorizontal: 20,
+    paddingBottom: 10,
   },
   preSearch: {
-    paddingTop: 16,
+    paddingTop: 8,
+    gap: 24,
   },
-  sectionHeader: {
+  recentSection: {
+    gap: 4,
+  },
+  sectionRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    marginBottom: 12,
+    marginBottom: 8,
   },
   historyItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 12,
+    paddingVertical: 11,
   },
-  historyText: {
-    flex: 1,
-  },
-  suggestionsSection: {
-    marginTop: 24,
-  },
-  suggestionChips: {
+  suggestionsSection: {},
+  chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  suggestionChip: {
-    paddingHorizontal: 14,
+  chip: {
+    paddingHorizontal: 13,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 10,
+    borderWidth: 1,
   },
-  inlineSuggestions: {
-    marginHorizontal: 16,
+  autocompleteContainer: {
+    marginHorizontal: 20,
     borderRadius: 12,
     overflow: 'hidden',
+    borderWidth: 1,
+    marginBottom: 4,
   },
-  inlineSuggestionItem: {
+  autocompleteItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
+    gap: 10,
+    paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  resultItem: {
+  resultCard: {},
+  resultRow: {
     flexDirection: 'row',
     gap: 12,
-  },
-  resultCard: {
-    width: '100%',
-  },
-  resultThumbnail: {
-    borderRadius: 12,
   },
   resultContent: {
     flex: 1,
@@ -377,7 +386,13 @@ const styles = StyleSheet.create({
   },
   resultMeta: {
     flexDirection: 'row',
-    gap: 6,
+    alignItems: 'center',
+    gap: 8,
     marginTop: 2,
+  },
+  matchBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
   },
 });

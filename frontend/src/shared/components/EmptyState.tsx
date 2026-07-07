@@ -1,14 +1,11 @@
 /**
  * SnapSort AI — EmptyState Component
- * Illustrated empty states for various scenarios
+ * Refined empty states with clearer hierarchy and better illustrations
  */
 
 import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
-import Animated, {
-  FadeInDown,
-  FadeInUp,
-} from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect, G } from 'react-native-svg';
 import { useTheme } from '@core/theme';
 import { TitleMedium, BodyMedium } from './Typography';
@@ -37,7 +34,7 @@ const getDefaultContent = (variant: EmptyStateVariant) => {
     case 'no-screenshots':
       return {
         title: 'No Screenshots Found',
-        description: 'Start scanning your gallery to find and organize your screenshots.',
+        description: 'Scan your gallery to find and organize your screenshots.',
       };
     case 'no-results':
       return {
@@ -46,8 +43,8 @@ const getDefaultContent = (variant: EmptyStateVariant) => {
       };
     case 'no-duplicates':
       return {
-        title: 'No Duplicates Found',
-        description: 'Great news! Your screenshot library is clean and duplicate-free.',
+        title: "You're All Clean",
+        description: "Great news — your screenshot library is free of duplicates.",
       };
     case 'no-collections':
       return {
@@ -57,12 +54,12 @@ const getDefaultContent = (variant: EmptyStateVariant) => {
     case 'no-favorites':
       return {
         title: 'No Favorites',
-        description: 'Heart screenshots you love to find them quickly here.',
+        description: 'Long-press any screenshot and mark it as favorite.',
       };
     case 'scan-required':
       return {
-        title: 'Ready to Scan',
-        description: 'Tap the button below to scan your gallery for screenshots.',
+        title: 'Ready to Organize',
+        description: 'Scan your gallery to let SnapSort index and categorize your screenshots.',
       };
     case 'error':
       return {
@@ -75,9 +72,9 @@ const getDefaultContent = (variant: EmptyStateVariant) => {
 const EmptyStateIllustration: React.FC<{
   variant: EmptyStateVariant;
   color: string;
-  secondaryColor: string;
-}> = ({ variant, color, secondaryColor }) => {
-  const size = 120;
+  bgColor: string;
+}> = ({ variant, color, bgColor }) => {
+  const size = 100;
 
   const renderIllustration = () => {
     switch (variant) {
@@ -85,44 +82,52 @@ const EmptyStateIllustration: React.FC<{
       case 'scan-required':
         return (
           <G>
-            <Rect x="30" y="20" width="60" height="80" rx="8" fill={secondaryColor} />
-            <Rect x="36" y="28" width="48" height="32" rx="4" fill={color} opacity={0.3} />
-            <Circle cx="60" cy="80" r="8" fill={color} opacity={0.5} />
-            <Path d="M44 48 L56 40 L68 52 L76 44" stroke={color} strokeWidth="2" fill="none" />
+            <Rect x="28" y="22" width="52" height="68" rx="8" fill={bgColor} />
+            <Rect x="34" y="30" width="40" height="28" rx="4" fill={color} opacity={0.25} />
+            <Circle cx="54" cy="72" r="7" fill={color} opacity={0.4} />
+            <Path d="M38 46 L50 38 L62 48 L68 42" stroke={color} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            {/* Scan lines */}
+            <Path d="M22 28 L22 22 L28 22" stroke={color} strokeWidth="2" strokeLinecap="round" />
+            <Path d="M78 28 L78 22 L72 22" stroke={color} strokeWidth="2" strokeLinecap="round" />
+            <Path d="M22 78 L22 84 L28 84" stroke={color} strokeWidth="2" strokeLinecap="round" />
+            <Path d="M78 78 L78 84 L72 84" stroke={color} strokeWidth="2" strokeLinecap="round" />
           </G>
         );
       case 'no-results':
         return (
           <G>
-            <Circle cx="55" cy="55" r="28" stroke={color} strokeWidth="3" fill="none" opacity={0.5} />
-            <Path d="M75 75 L95 95" stroke={color} strokeWidth="4" strokeLinecap="round" opacity={0.7} />
-            <Path d="M45 50 L65 50" stroke={secondaryColor} strokeWidth="2" strokeLinecap="round" />
-            <Path d="M45 58 L58 58" stroke={secondaryColor} strokeWidth="2" strokeLinecap="round" />
+            <Circle cx="48" cy="48" r="26" stroke={color} strokeWidth="3" fill="none" opacity={0.4} />
+            <Path d="M67 67 L84 84" stroke={color} strokeWidth="4" strokeLinecap="round" opacity={0.7} />
+            {/* X mark inside */}
+            <Path d="M40 42 L56 56 M56 42 L40 56" stroke={color} strokeWidth="2.5" strokeLinecap="round" opacity={0.6} />
           </G>
         );
       case 'no-duplicates':
         return (
           <G>
-            <Circle cx="60" cy="60" r="35" fill={color} opacity={0.15} />
-            <Path d="M45 60 L55 70 L78 47" stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <Circle cx="54" cy="54" r="32" fill={color} opacity={0.1} />
+            <Circle cx="54" cy="54" r="32" stroke={color} strokeWidth="2" fill="none" opacity={0.25} />
+            {/* Checkmark */}
+            <Path d="M40 54 L49 63 L70 42" stroke={color} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </G>
         );
       case 'no-collections':
         return (
           <G>
-            <Rect x="25" y="35" width="35" height="50" rx="6" fill={secondaryColor} />
-            <Rect x="40" y="25" width="35" height="50" rx="6" fill={color} opacity={0.3} />
-            <Rect x="55" y="40" width="35" height="50" rx="6" fill={secondaryColor} />
-            <Path d="M70 55 L70 75 M60 65 L80 65" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
+            <Rect x="18" y="36" width="32" height="44" rx="6" fill={bgColor} />
+            <Rect x="35" y="24" width="32" height="44" rx="6" fill={color} opacity={0.2} />
+            <Rect x="50" y="38" width="32" height="44" rx="6" fill={bgColor} />
+            {/* Plus icon on front card */}
+            <Path d="M66 55 L66 73 M57 64 L75 64" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
           </G>
         );
       case 'no-favorites':
         return (
           <G>
             <Path
-              d="M60 85 C45 75 25 60 25 45 C25 33 35 25 47 25 C53 25 58 28 60 32 C62 28 67 25 73 25 C85 25 95 33 95 45 C95 60 75 75 60 85 Z"
+              d="M54 82 C38 72 18 56 18 40 C18 28 28 20 40 20 C46 20 51 23 54 27 C57 23 62 20 68 20 C80 20 90 28 90 40 C90 56 70 72 54 82 Z"
               fill={color}
-              opacity={0.2}
+              opacity={0.15}
               stroke={color}
               strokeWidth="2"
             />
@@ -131,8 +136,10 @@ const EmptyStateIllustration: React.FC<{
       case 'error':
         return (
           <G>
-            <Circle cx="60" cy="55" r="30" fill={color} opacity={0.15} />
-            <Path d="M50 45 L70 65 M70 45 L50 65" stroke={color} strokeWidth="3" strokeLinecap="round" />
+            <Circle cx="54" cy="50" r="28" fill={color} opacity={0.12} />
+            <Circle cx="54" cy="50" r="28" stroke={color} strokeWidth="2" fill="none" opacity={0.3} />
+            <Path d="M54 37 L54 54" stroke={color} strokeWidth="3" strokeLinecap="round" />
+            <Circle cx="54" cy="63" r="2.5" fill={color} />
           </G>
         );
       default:
@@ -141,7 +148,7 @@ const EmptyStateIllustration: React.FC<{
   };
 
   return (
-    <Svg width={size} height={size} viewBox="0 0 120 120">
+    <Svg width={size} height={size} viewBox="0 0 108 108">
       {renderIllustration()}
     </Svg>
   );
@@ -160,32 +167,25 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 
   return (
     <View style={[styles.container, style]}>
-      <Animated.View entering={FadeInUp.duration(400).springify()}>
+      <Animated.View entering={FadeInDown.delay(0).duration(400).springify()} style={styles.illustration}>
         <EmptyStateIllustration
           variant={variant}
           color={theme.colors.primary}
-          secondaryColor={theme.colors.surfaceVariant}
+          bgColor={theme.colors.surfaceVariant}
         />
       </Animated.View>
 
-      <Animated.View
-        entering={FadeInDown.duration(400).delay(100).springify()}
-        style={styles.textContainer}
-      >
-        <TitleMedium align="center">
+      <Animated.View entering={FadeInDown.delay(80).duration(400).springify()} style={styles.textContainer}>
+        <TitleMedium align="center" style={styles.title}>
           {customTitle ?? defaults.title}
         </TitleMedium>
-        <BodyMedium
-          align="center"
-          color={theme.colors.onSurfaceVariant}
-          style={styles.description}
-        >
+        <BodyMedium align="center" color={theme.colors.onSurfaceVariant}>
           {customDescription ?? defaults.description}
         </BodyMedium>
       </Animated.View>
 
       {actionLabel && onAction && (
-        <Animated.View entering={FadeInDown.duration(400).delay(200).springify()}>
+        <Animated.View entering={FadeInDown.delay(160).duration(400).springify()}>
           <Button
             title={actionLabel}
             onPress={onAction}
@@ -206,12 +206,15 @@ const styles = StyleSheet.create({
     padding: 32,
     gap: 20,
   },
+  illustration: {
+    marginBottom: 4,
+  },
   textContainer: {
     alignItems: 'center',
     gap: 8,
-    maxWidth: 280,
+    maxWidth: 260,
   },
-  description: {
-    marginTop: 4,
+  title: {
+    fontWeight: '600',
   },
 });

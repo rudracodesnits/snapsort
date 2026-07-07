@@ -8,7 +8,7 @@ export const API_BASE_URL = Platform.OS === 'android'
   : 'http://127.0.0.1:3000/api';
 
 interface RequestOptions extends RequestInit {
-  params?: Record<string, any>;
+  params?: Record<string, unknown>;
 }
 
 class ApiClient {
@@ -53,25 +53,25 @@ class ApiClient {
     }
   }
 
-  get<T>(endpoint: string, params?: Record<string, any>) {
+  get<T>(endpoint: string, params?: Record<string, unknown>) {
     return this.request<T>(endpoint, { method: 'GET', params });
   }
 
-  post<T>(endpoint: string, data?: any) {
+  post<T>(endpoint: string, data?: unknown) {
     return this.request<T>(endpoint, {
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined,
     });
   }
 
-  put<T>(endpoint: string, data?: any) {
+  put<T>(endpoint: string, data?: unknown) {
     return this.request<T>(endpoint, {
       method: 'PUT',
       body: data ? JSON.stringify(data) : undefined,
     });
   }
 
-  delete<T>(endpoint: string, data?: any) {
+  delete<T>(endpoint: string, data?: unknown) {
     return this.request<T>(endpoint, {
       method: 'DELETE',
       body: data ? JSON.stringify(data) : undefined,

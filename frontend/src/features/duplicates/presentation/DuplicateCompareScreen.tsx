@@ -12,7 +12,7 @@ import {
   Pressable,
   StatusBar,
 } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, useSharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@core/theme';
@@ -20,14 +20,15 @@ import { Screenshot, DuplicateGroup } from '@core/types';
 import { formatBytes, formatDate } from '@core/utils';
 import {
   AnimatedHeader,
-  BodyMedium,
   BodySmall,
   LabelLarge,
+  LabelMedium,
+  LabelSmall,
+  Overline,
   Button,
   Toast,
 } from '@shared/components';
 import { useDuplicateStore } from '../index';
-
 
 interface DuplicateCompareScreenProps {
   group: DuplicateGroup;
@@ -43,6 +44,7 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { resolveGroup } = useDuplicateStore();
+  const scrollY = useSharedValue(0);
 
   const [keepId, setKeepId] = useState<string>(group.representativeId || screenshots[0]?.id);
   const [activeTab, setActiveTab] = useState<'image' | 'text'>('image');
@@ -59,7 +61,6 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
 
   const resolvedScreenshots = useMemo(() => {
     return screenshots.map((s) => {
-      // Find recommendation: suggest keeping the one with largest size/dimensions
       const isBest = s.id === [...screenshots].sort((a, b) => b.sizeBytes - a.sizeBytes)[0].id;
       return { ...s, isRecommended: isBest };
     });
@@ -74,11 +75,11 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
   };
 
   const headerLeftAction = (
-    <Pressable onPress={onBackPress} hitSlop={8} style={styles.backButton}>
-      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+    <Pressable onPress={onBackPress} hitSlop={8} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
+      <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
         <Path
           d="M15 19L8 12L15 5"
-          stroke={theme.colors.onBackground}
+          stroke={theme.colors.onSurface}
           strokeWidth={2}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -95,45 +96,64 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
       />
 
       <AnimatedHeader
-        scrollY={useMemo(() => ({ value: 0 }), []) as never}
-        title="Compare Duplicates"
-        subtitle="Select the best version to keep"
+        scrollY={scrollY}
+        title="Compare"
+        subtitle="Keep the best version"
         leftAction={headerLeftAction}
+        expandedHeight={90}
       />
 
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingTop: 80 + insets.top,
-            paddingBottom: insets.bottom + 120,
+            paddingTop: 90 + insets.top + 16,
+            paddingBottom: insets.bottom + 140,
           },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Toggle tabs */}
-        <View style={[styles.tabBar, { backgroundColor: theme.colors.surfaceVariant }]}>
+        {/* Toggle tabs (segmented control) */}
+        <View style={[styles.tabBar, { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.outlineVariant }]}>
           <Pressable
             onPress={() => setActiveTab('image')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'image' }}
             style={[
               styles.tab,
-              activeTab === 'image' && { backgroundColor: theme.colors.surface },
+              activeTab === 'image' && {
+                backgroundColor: theme.colors.surface,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: theme.isDark ? 0.4 : 0.08,
+                shadowRadius: 1.5,
+                elevation: 2,
+              },
             ]}
           >
-            <LabelLarge color={activeTab === 'image' ? theme.colors.primary : theme.colors.onSurfaceVariant}>
+            <LabelMedium color={activeTab === 'image' ? theme.colors.primary : theme.colors.onSurfaceVariant} style={activeTab === 'image' && { fontWeight: '600' }}>
               Compare Images
-            </LabelLarge>
+            </LabelMedium>
           </Pressable>
           <Pressable
             onPress={() => setActiveTab('text')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'text' }}
             style={[
               styles.tab,
-              activeTab === 'text' && { backgroundColor: theme.colors.surface },
+              activeTab === 'text' && {
+                backgroundColor: theme.colors.surface,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: theme.isDark ? 0.4 : 0.08,
+                shadowRadius: 1.5,
+                elevation: 2,
+              },
             ]}
           >
-            <LabelLarge color={activeTab === 'text' ? theme.colors.primary : theme.colors.onSurfaceVariant}>
+            <LabelMedium color={activeTab === 'text' ? theme.colors.primary : theme.colors.onSurfaceVariant} style={activeTab === 'text' && { fontWeight: '600' }}>
               Extracted Text
-            </LabelLarge>
+            </LabelMedium>
           </Pressable>
         </View>
 
@@ -143,53 +163,55 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
 
             return (
               <Animated.View
-                entering={FadeIn.duration(300)}
+                entering={FadeIn.duration(260)}
                 key={item.id}
                 style={[
                   styles.compareCard,
                   {
                     borderColor: isSelected ? theme.colors.primary : theme.colors.outlineVariant,
-                    backgroundColor: isSelected ? `${theme.colors.primary}05` : theme.colors.surface,
+                    backgroundColor: theme.colors.surface,
                   },
                 ]}
               >
                 {/* Image / Text View */}
                 {activeTab === 'image' ? (
-                  <View style={styles.imageContainer}>
+                  <View style={[styles.imageContainer, { backgroundColor: theme.colors.surfaceVariant }]}>
                     <Image source={{ uri: item.uri }} style={styles.screenshotImage} />
                     {item.isRecommended && (
                       <View style={[styles.recommendedBadge, { backgroundColor: theme.colors.tertiary }]}>
-                        <BodySmall color="#FFFFFF">Recommended</BodySmall>
+                        <LabelSmall color="#FFFFFF" style={{ fontWeight: '700' }}>RECOMMENDED</LabelSmall>
                       </View>
                     )}
                   </View>
                 ) : (
-                  <ScrollView style={styles.textContainer}>
-                    <BodyMedium style={styles.ocrText}>
-                      {item.ocrText || 'No text extracted from this screenshot.'}
-                    </BodyMedium>
+                  <ScrollView style={[styles.textContainer, { backgroundColor: theme.colors.surfaceVariant }]}>
+                    <BodySmall style={[styles.ocrText, { color: theme.colors.onSurface }]}>
+                      {item.ocrText || 'No text extracted.'}
+                    </BodySmall>
                   </ScrollView>
                 )}
 
                 {/* Metadata List */}
                 <View style={styles.metaContainer}>
                   <View style={styles.metaRow}>
-                    <BodySmall color={theme.colors.onSurfaceVariant}>Size</BodySmall>
-                    <LabelLarge>{formatBytes(item.sizeBytes)}</LabelLarge>
+                    <Overline color={theme.colors.onSurfaceVariant}>Size</Overline>
+                    <LabelMedium color={theme.colors.onSurface}>{formatBytes(item.sizeBytes)}</LabelMedium>
                   </View>
                   <View style={styles.metaRow}>
-                    <BodySmall color={theme.colors.onSurfaceVariant}>Resolution</BodySmall>
-                    <LabelLarge>{item.width} x {item.height}</LabelLarge>
+                    <Overline color={theme.colors.onSurfaceVariant}>Res</Overline>
+                    <LabelMedium color={theme.colors.onSurface}>{item.width}×{item.height}</LabelMedium>
                   </View>
                   <View style={styles.metaRow}>
-                    <BodySmall color={theme.colors.onSurfaceVariant}>Date</BodySmall>
-                    <LabelLarge>{formatDate(item.createdAt)}</LabelLarge>
+                    <Overline color={theme.colors.onSurfaceVariant}>Date</Overline>
+                    <LabelMedium color={theme.colors.onSurface}>{formatDate(item.createdAt)}</LabelMedium>
                   </View>
                 </View>
 
                 {/* Keep Checkbox Button */}
                 <Pressable
                   onPress={() => setKeepId(item.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: isSelected }}
                   style={[
                     styles.keepButton,
                     {
@@ -197,9 +219,9 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
                     },
                   ]}
                 >
-                  <LabelLarge color={isSelected ? '#FFFFFF' : theme.colors.onSurfaceVariant}>
-                    {isSelected ? '✓ Keeping This' : 'Keep This'}
-                  </LabelLarge>
+                  <LabelMedium color={isSelected ? theme.colors.onPrimary : theme.colors.onSurfaceVariant} style={{ fontWeight: '600' }}>
+                    {isSelected ? '✓ Keeping' : 'Keep This'}
+                  </LabelMedium>
                 </Pressable>
               </Animated.View>
             );
@@ -222,7 +244,7 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
           <BodySmall color={theme.colors.onSurfaceVariant}>
             {screenshots.length - 1} screenshots will be deleted
           </BodySmall>
-          <LabelLarge color={theme.colors.primary}>
+          <LabelLarge color={theme.colors.primary} style={{ fontWeight: '600' }}>
             Save {formatBytes(
               screenshots
                 .filter((s) => s.id !== keepId)
@@ -230,7 +252,7 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
             )}
           </LabelLarge>
         </View>
-        <Button onPress={handleResolve} variant="filled" style={styles.resolveBtn} title="Confirm & Resolve Duplicates" />
+        <Button onPress={handleResolve} variant="filled" style={styles.resolveBtn} title="Confirm & Resolve" />
       </View>
       <Toast
         message={toastMessage}
@@ -243,48 +265,43 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   backButton: {
-    padding: 4,
-    marginRight: 8,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
   },
   tabBar: {
     flexDirection: 'row',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 20,
+    borderRadius: 10,
+    padding: 3,
+    borderWidth: 1,
+    marginBottom: 16,
   },
   tab: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 8,
     alignItems: 'center',
-    borderRadius: 10,
+    borderRadius: 7,
   },
   compareGrid: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
   compareCard: {
     flex: 1,
-    borderRadius: 20,
-    borderWidth: 2,
+    borderRadius: 16,
+    borderWidth: 1.5,
     overflow: 'hidden',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
   },
   imageContainer: {
     width: '100%',
-    height: 300,
+    height: 280,
     position: 'relative',
-    backgroundColor: '#000000',
   },
   screenshotImage: {
     width: '100%',
@@ -293,24 +310,23 @@ const styles = StyleSheet.create({
   },
   recommendedBadge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    top: 8,
+    left: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 5,
   },
   textContainer: {
     width: '100%',
-    height: 300,
-    padding: 12,
-    backgroundColor: 'rgba(0,0,0,0.02)',
+    height: 280,
+    padding: 10,
   },
   ocrText: {
-    lineHeight: 20,
+    lineHeight: 18,
   },
   metaContainer: {
-    padding: 14,
-    gap: 8,
+    padding: 12,
+    gap: 6,
   },
   metaRow: {
     flexDirection: 'row',
@@ -318,10 +334,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   keepButton: {
-    margin: 14,
-    marginTop: 0,
-    paddingVertical: 12,
-    borderRadius: 12,
+    margin: 12,
+    marginTop: 2,
+    paddingVertical: 10,
+    borderRadius: 10,
     alignItems: 'center',
   },
   actionFooter: {
@@ -329,10 +345,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 20,
-    paddingTop: 16,
-    gap: 12,
+    paddingTop: 14,
+    gap: 10,
   },
   footerInfo: {
     flexDirection: 'row',

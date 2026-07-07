@@ -14,11 +14,13 @@ export type RootStackParamList = {
   Analytics: undefined;
 };
 
+import { NavigatorScreenParams } from '@react-navigation/native';
+
 export type MainTabParamList = {
   HomeTab: undefined;
   GalleryTab: undefined;
-  CollectionsTab: undefined;
-  CleanupTab: undefined;
+  CollectionsTab: NavigatorScreenParams<CollectionsTabParamList> | undefined;
+  CleanupTab: NavigatorScreenParams<CleanupTabParamList> | undefined;
   SettingsTab: undefined;
 };
 

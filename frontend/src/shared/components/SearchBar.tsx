@@ -1,6 +1,6 @@
 /**
  * SnapSort AI — SearchBar Component
- * Animated search input with suggestions and voice support
+ * Premium search input with focus ring, smooth transitions, and clear animation
  */
 
 import React, { useCallback, useRef, useState } from 'react';
@@ -15,13 +15,14 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  interpolate,
   FadeIn,
   FadeOut,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '@core/theme';
-import { ANIMATION, SEARCH } from '@core/constants';
+import { SEARCH } from '@core/constants';
+
+const SPRING = { damping: 22, stiffness: 300 };
 
 interface SearchBarProps {
   value: string;
@@ -51,19 +52,19 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   const theme = useTheme();
   const inputRef = useRef<TextInput>(null);
   const [isFocused, setIsFocused] = useState(false);
-  const focusAnimation = useSharedValue(0);
+  const focusProgress = useSharedValue(0);
 
   const handleFocus = useCallback(() => {
     setIsFocused(true);
-    focusAnimation.value = withSpring(1, ANIMATION.SPRING_CONFIG);
+    focusProgress.value = withSpring(1, SPRING);
     onFocus?.();
-  }, [focusAnimation, onFocus]);
+  }, [focusProgress, onFocus]);
 
   const handleBlur = useCallback(() => {
     setIsFocused(false);
-    focusAnimation.value = withSpring(0, ANIMATION.SPRING_CONFIG);
+    focusProgress.value = withSpring(0, SPRING);
     onBlur?.();
-  }, [focusAnimation, onBlur]);
+  }, [focusProgress, onBlur]);
 
   const handleClear = useCallback(() => {
     onChangeText('');
@@ -82,33 +83,31 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       ? theme.colors.primary
       : theme.colors.outlineVariant;
 
-    const scale = interpolate(focusAnimation.value, [0, 1], [1, 1.01]);
-
     return {
       borderColor,
-      transform: [{ scale }],
+      backgroundColor: isFocused
+        ? theme.colors.surface
+        : theme.colors.surfaceContainer,
     };
   });
+
+  const iconColor = isFocused ? theme.colors.primary : theme.colors.onSurfaceVariant;
 
   return (
     <Animated.View
       testID={testID}
       style={[
         styles.container,
-        {
-          backgroundColor: theme.colors.surfaceContainer,
-          borderRadius: 28,
-        },
         containerAnimatedStyle,
         style,
       ]}
     >
       {/* Search icon */}
       <View style={styles.iconLeft}>
-        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
           <Path
             d="M21 21L16.65 16.65M19 11C19 15.4183 15.4183 19 11 19C6.58172 19 3 15.4183 3 11C3 6.58172 6.58172 3 11 3C15.4183 3 19 6.58172 19 11Z"
-            stroke={isFocused ? theme.colors.primary : theme.colors.onSurfaceVariant}
+            stroke={iconColor}
             strokeWidth={2}
             strokeLinecap="round"
           />
@@ -129,29 +128,37 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
+        accessibilityLabel="Search"
+        accessibilityRole="search"
         style={[
           styles.input,
-          theme.typography.bodyLarge,
-          { color: theme.colors.onSurface },
+          {
+            ...theme.typography.bodyMedium,
+            color: theme.colors.onSurface,
+          },
         ]}
       />
 
-      {/* Clear button */}
+      {/* Clear button with animation */}
       {value.length > 0 && (
-        <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(200)}>
+        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)}>
           <Pressable
             onPress={handleClear}
             style={styles.clearButton}
-            hitSlop={8}
+            hitSlop={12}
+            accessibilityLabel="Clear search"
+            accessibilityRole="button"
           >
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-              <Path
-                d="M18 6L6 18M6 6L18 18"
-                stroke={theme.colors.onSurfaceVariant}
-                strokeWidth={2}
-                strokeLinecap="round"
-              />
-            </Svg>
+            <View style={[styles.clearIcon, { backgroundColor: theme.colors.onSurfaceVariant }]}>
+              <Svg width={10} height={10} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M18 6L6 18M6 6L18 18"
+                  stroke={theme.colors.surface}
+                  strokeWidth={2.5}
+                  strokeLinecap="round"
+                />
+              </Svg>
+            </View>
           </Pressable>
         </Animated.View>
       )}
@@ -164,12 +171,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: 'transparent',
-    paddingHorizontal: 16,
-    height: 56,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 48,
   },
   iconLeft: {
-    marginRight: 12,
+    marginRight: 10,
   },
   input: {
     flex: 1,
@@ -177,7 +184,15 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   clearButton: {
-    padding: 4,
-    marginLeft: 8,
+    padding: 2,
+    marginLeft: 6,
+  },
+  clearIcon: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.55,
   },
 });

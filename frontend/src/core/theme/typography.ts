@@ -1,6 +1,6 @@
 /**
- * SnapSort AI — Typography System
- * Based on Material Design 3 type scale using Inter font family
+ * SnapSort AI — Refined Typography System
+ * Tighter scale, purposeful hierarchy, reduced letter-spacing noise
  */
 
 import { TextStyle } from 'react-native';
@@ -29,97 +29,125 @@ export interface TypeScale {
   labelLarge: TextStyle;
   labelMedium: TextStyle;
   labelSmall: TextStyle;
+  overline: TextStyle;
+  numeric: TextStyle;
 }
 
 export const typography: TypeScale = {
+  // Display — reserved for hero numbers and splash screens
   displayLarge: {
     fontFamily: fontFamily.bold,
-    fontSize: 57,
-    lineHeight: 64,
-    letterSpacing: -0.25,
+    fontSize: 48,
+    lineHeight: 56,
+    letterSpacing: -0.5,
   },
   displayMedium: {
     fontFamily: fontFamily.bold,
-    fontSize: 45,
-    lineHeight: 52,
-    letterSpacing: 0,
+    fontSize: 38,
+    lineHeight: 46,
+    letterSpacing: -0.25,
   },
   displaySmall: {
     fontFamily: fontFamily.bold,
-    fontSize: 36,
-    lineHeight: 44,
-    letterSpacing: 0,
+    fontSize: 30,
+    lineHeight: 38,
+    letterSpacing: -0.15,
   },
+
+  // Headlines — screen titles and section hero text
   headlineLarge: {
     fontFamily: fontFamily.semiBold,
-    fontSize: 32,
-    lineHeight: 40,
-    letterSpacing: 0,
+    fontSize: 26,
+    lineHeight: 34,
+    letterSpacing: -0.2,
   },
   headlineMedium: {
     fontFamily: fontFamily.semiBold,
-    fontSize: 28,
-    lineHeight: 36,
-    letterSpacing: 0,
+    fontSize: 22,
+    lineHeight: 30,
+    letterSpacing: -0.1,
   },
   headlineSmall: {
     fontFamily: fontFamily.semiBold,
-    fontSize: 24,
-    lineHeight: 32,
-    letterSpacing: 0,
+    fontSize: 18,
+    lineHeight: 26,
+    letterSpacing: -0.05,
   },
+
+  // Titles — card titles, list items, secondary navigation
   titleLarge: {
     fontFamily: fontFamily.semiBold,
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 17,
+    lineHeight: 24,
     letterSpacing: 0,
   },
   titleMedium: {
     fontFamily: fontFamily.medium,
-    fontSize: 16,
-    lineHeight: 24,
-    letterSpacing: 0.15,
+    fontSize: 15,
+    lineHeight: 22,
+    letterSpacing: 0,
   },
   titleSmall: {
     fontFamily: fontFamily.medium,
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: 20,
-    letterSpacing: 0.1,
+    letterSpacing: 0,
   },
+
+  // Body — reading text, descriptions
   bodyLarge: {
     fontFamily: fontFamily.regular,
     fontSize: 16,
     lineHeight: 24,
-    letterSpacing: 0.5,
+    letterSpacing: 0.1,
   },
   bodyMedium: {
     fontFamily: fontFamily.regular,
     fontSize: 14,
-    lineHeight: 20,
-    letterSpacing: 0.25,
+    lineHeight: 21,
+    letterSpacing: 0.1,
   },
   bodySmall: {
     fontFamily: fontFamily.regular,
     fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.4,
+    lineHeight: 18,
+    letterSpacing: 0.1,
   },
+
+  // Labels — chips, buttons, metadata
   labelLarge: {
     fontFamily: fontFamily.medium,
     fontSize: 14,
     lineHeight: 20,
-    letterSpacing: 0.1,
+    letterSpacing: 0.05,
   },
   labelMedium: {
     fontFamily: fontFamily.medium,
     fontSize: 12,
     lineHeight: 16,
-    letterSpacing: 0.5,
+    letterSpacing: 0.05,
   },
   labelSmall: {
     fontFamily: fontFamily.medium,
     fontSize: 11,
     lineHeight: 16,
-    letterSpacing: 0.5,
+    letterSpacing: 0.05,
+  },
+
+  // Overline — section headers, category labels above content
+  overline: {
+    fontFamily: fontFamily.semiBold,
+    fontSize: 11,
+    lineHeight: 16,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+
+  // Numeric — stat numbers, storage sizes, counts
+  numeric: {
+    fontFamily: fontFamily.bold,
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.5,
   },
 };

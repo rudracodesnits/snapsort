@@ -183,7 +183,7 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
   async getCategoryCounts(): Promise<Result<Record<string, number>>> {
     try {
       // In a real API, there might be a direct endpoint for counts, but for now we rely on analytics
-      const statsRes = await apiClient.get<{ success: boolean; data: any }>('/analytics/stats');
+      const statsRes = await apiClient.get<{ success: boolean; data: { categoryDistribution?: Record<string, number> } }>('/analytics/stats');
       return success(statsRes.data?.categoryDistribution || {});
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get counts'));

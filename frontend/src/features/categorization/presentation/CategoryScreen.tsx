@@ -1,10 +1,10 @@
 /**
  * SnapSort AI — Category Screen
- * Grid view of all categories with screenshot counts
+ * Grid view of all categories with improved visual hierarchy and progress indicators
  */
 
 import React, { useCallback, useEffect } from 'react';
-import { View, StyleSheet, Pressable, ScrollView, StatusBar } from 'react-native';
+import { View, StyleSheet, ScrollView, StatusBar } from 'react-native';
 import Animated, {
   FadeInDown,
   useSharedValue,
@@ -12,15 +12,19 @@ import Animated, {
   withTiming,
   withDelay,
 } from 'react-native-reanimated';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../../app/navigation/types';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@core/theme';
 import { Category } from '@core/types';
 import {
-  GlassCard,
+  SurfaceCard,
   HeadlineMedium,
   TitleSmall,
   BodySmall,
+  LabelMedium,
   CategoryCardSkeleton,
 } from '@shared/components';
 import { useCategorizationStore } from '../index';
@@ -34,36 +38,24 @@ const AnimatedProgressBar: React.FC<{
 
   useEffect(() => {
     widthVal.value = 0;
-    widthVal.value = withDelay(
-      delay,
-      withTiming(targetWidth, { duration: 800 })
-    );
+    widthVal.value = withDelay(delay, withTiming(targetWidth, { duration: 700 }));
   }, [targetWidth, delay, widthVal]);
 
-  const animatedStyle = useAnimatedStyle(() => {
-    return {
-      width: `${widthVal.value}%`,
-    };
-  });
+  const animatedStyle = useAnimatedStyle(() => ({
+    width: `${widthVal.value}%`,
+  }));
 
   return (
     <Animated.View
-      style={[
-        styles.progressFill,
-        { backgroundColor: color },
-        animatedStyle,
-      ]}
+      style={[styles.progressFill, { backgroundColor: color }, animatedStyle]}
     />
   );
 };
 
-interface CategoryScreenProps {
-  onCategoryPress?: (category: Category) => void;
-}
+interface CategoryScreenProps {}
 
-export const CategoryScreen: React.FC<CategoryScreenProps> = ({
-  onCategoryPress,
-}) => {
+export const CategoryScreen: React.FC<CategoryScreenProps> = () => {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { categories, isLoading, loadCategories } = useCategorizationStore();
@@ -81,41 +73,40 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = ({
     (category: Category, index: number) => (
       <Animated.View
         key={category.id}
-        entering={FadeInDown.delay(index * 60).springify()}
+        entering={FadeInDown.delay(index * 55).springify()}
       >
-        <Pressable
-          onPress={() => onCategoryPress?.(category)}
-          style={styles.categoryPressable}
+        <SurfaceCard
+          onPress={() => navigation.navigate('CategoryDetail', { category })}
+          elevation={1}
+          padding={14}
+          style={styles.categoryCard}
           testID={`category-${category.slug}`}
         >
-          <GlassCard style={styles.categoryCard}>
-            <View style={styles.categoryCardContent}>
-              {/* Color icon circle */}
-              <View
-                style={[
-                  styles.iconCircle,
-                  { backgroundColor: `${category.color}18` },
-                ]}
+          <View style={styles.cardRow}>
+            {/* Color icon */}
+            <View style={[styles.iconCircle, { backgroundColor: `${category.color}16` }]}>
+              <View style={[styles.iconDot, { backgroundColor: category.color }]} />
+            </View>
+
+            {/* Text block */}
+            <View style={styles.textBlock}>
+              <TitleSmall style={{ fontWeight: '600' }}>{category.name}</TitleSmall>
+              <BodySmall color={theme.colors.onSurfaceVariant}>
+                {category.screenshotCount} screenshot{category.screenshotCount !== 1 ? 's' : ''}
+              </BodySmall>
+            </View>
+
+            {/* Count badge + arrow */}
+            <View style={styles.rightSlot}>
+              <LabelMedium
+                color={theme.colors.onSurfaceVariant}
+                style={styles.percentLabel}
               >
-                <View
-                  style={[
-                    styles.iconDot,
-                    { backgroundColor: category.color },
-                  ]}
-                />
-              </View>
-
-              {/* Text */}
-              <View style={styles.categoryTextContainer}>
-                <TitleSmall>{category.name}</TitleSmall>
-                <BodySmall color={theme.colors.onSurfaceVariant}>
-                  {category.screenshotCount} screenshot
-                  {category.screenshotCount !== 1 ? 's' : ''}
-                </BodySmall>
-              </View>
-
-              {/* Arrow */}
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                {totalScreenshots > 0
+                  ? `${Math.round((category.screenshotCount / totalScreenshots) * 100)}%`
+                  : '0%'}
+              </LabelMedium>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                 <Path
                   d="M9 18L15 12L9 6"
                   stroke={theme.colors.onSurfaceVariant}
@@ -125,25 +116,24 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = ({
                 />
               </Svg>
             </View>
+          </View>
 
-            {/* Progress bar */}
-            <View
-              style={[
-                styles.progressBg,
-                { backgroundColor: theme.colors.surfaceVariant },
-              ]}
-            >
-              <AnimatedProgressBar
-                targetWidth={totalScreenshots > 0 ? (category.screenshotCount / totalScreenshots) * 100 : 0}
-                color={category.color}
-                delay={index * 80}
-              />
-            </View>
-          </GlassCard>
-        </Pressable>
+          {/* Progress bar */}
+          <View style={[styles.progressBg, { backgroundColor: theme.colors.outlineVariant }]}>
+            <AnimatedProgressBar
+              targetWidth={
+                totalScreenshots > 0
+                  ? (category.screenshotCount / totalScreenshots) * 100
+                  : 0
+              }
+              color={category.color}
+              delay={index * 70}
+            />
+          </View>
+        </SurfaceCard>
       </Animated.View>
     ),
-    [theme, totalScreenshots, onCategoryPress],
+    [theme, totalScreenshots, navigation],
   );
 
   return (
@@ -158,7 +148,7 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = ({
           styles.scrollContent,
           {
             paddingTop: insets.top + 16,
-            paddingBottom: insets.bottom + 80,
+            paddingBottom: insets.bottom + 88,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -166,7 +156,7 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = ({
         <View style={styles.header}>
           <HeadlineMedium>Categories</HeadlineMedium>
           <BodySmall color={theme.colors.onSurfaceVariant}>
-            {totalScreenshots} total screenshots organized
+            {totalScreenshots.toLocaleString()} screenshots organized
           </BodySmall>
         </View>
 
@@ -185,53 +175,56 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
   },
   header: {
     gap: 4,
     marginBottom: 20,
   },
   categoryList: {
-    gap: 12,
-  },
-  categoryPressable: {
-    borderRadius: 20,
+    gap: 10,
   },
   categoryCard: {
-    gap: 12,
+    gap: 10,
   },
-  categoryCardContent: {
+  cardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
   },
   iconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 42,
+    height: 42,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    width: 14,
+    height: 14,
+    borderRadius: 4,
   },
-  categoryTextContainer: {
+  textBlock: {
     flex: 1,
     gap: 2,
   },
+  rightSlot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  percentLabel: {
+    opacity: 0.7,
+  },
   progressBg: {
-    height: 4,
-    borderRadius: 2,
+    height: 5,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    borderRadius: 2,
+    borderRadius: 3,
   },
 });

@@ -1,9 +1,9 @@
 /**
  * SnapSort AI — Home Dashboard Screen
- * High-fidelity dashboard containing search trigger, storage analytics, recent screenshots, and quick actions
+ * Premium dashboard: smart greeting, search trigger, stats row, quick actions, recent screenshots
  */
 
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -12,9 +12,10 @@ import {
   StatusBar,
   RefreshControl,
   FlatList,
-  Dimensions,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, CompositeNavigationProp } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -22,6 +23,7 @@ import { useTheme } from '@core/theme';
 import { formatBytes } from '@core/utils';
 import {
   GlassCard,
+  SurfaceCard,
   HeadlineMedium,
   TitleMedium,
   TitleSmall,
@@ -29,23 +31,39 @@ import {
   BodySmall,
   LabelLarge,
   LabelMedium,
+  Overline,
+  Numeric,
   ScreenshotThumbnail,
   FloatingActionButton,
   ProgressRing,
 } from '@shared/components';
 import { useHomeStore } from './HomeStore';
 import { useScannerStore } from '../../scanner/presentation/ScannerStore';
+import { RootStackParamList, MainTabParamList } from '../../../app/navigation/types';
+import { Screenshot } from '@core/types';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const QUICK_ACTION_WIDTH = (SCREEN_WIDTH - 44) / 2; // Two columns with padding
+type HomeNavigationProp = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList, 'HomeTab'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
+
+// Returns a time-aware greeting
+const getGreeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+};
 
 export const HomeScreen: React.FC = () => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation<HomeNavigationProp>();
 
   const { stats, recentScreenshots, isLoading, loadHomeData } = useHomeStore();
   const { startScan, scanProgress } = useScannerStore();
+
+  const greeting = useMemo(() => getGreeting(), []);
 
   useEffect(() => {
     loadHomeData();
@@ -55,53 +73,86 @@ export const HomeScreen: React.FC = () => {
     await loadHomeData();
   }, [loadHomeData]);
 
-  const handleRecentScreenshotPress = useCallback((screenshot: any) => {
+  const handleRecentScreenshotPress = useCallback((screenshot: Screenshot) => {
     navigation.navigate('ScreenshotDetail', { screenshot });
   }, [navigation]);
 
-  const renderQuickAction = (
-    title: string,
-    description: string,
-    icon: React.ReactNode,
-    onPress: () => void,
-    index: number
-  ) => (
-    <Animated.View
-      key={title}
-      entering={FadeInDown.delay(index * 100).duration(400)}
-    >
-      <Pressable onPress={onPress}>
-        <GlassCard style={StyleSheet.flatten([styles.quickActionCard, { width: QUICK_ACTION_WIDTH }])}>
-          <View style={[styles.quickActionIconContainer, { backgroundColor: `${theme.colors.primary}12` }]}>
-            {icon}
-          </View>
-          <View style={styles.quickActionTextContainer}>
-            <TitleSmall style={{ fontWeight: '600' }}>{title}</TitleSmall>
-            <BodySmall color={theme.colors.onSurfaceVariant} numberOfLines={1}>{description}</BodySmall>
-          </View>
-        </GlassCard>
-      </Pressable>
-    </Animated.View>
-  );
+  // ─── Quick Actions ────────────────────────────────────────────────
 
-  const mockSearchBar = (
-    <Pressable
-      onPress={() => navigation.navigate('Search')}
-      style={[styles.searchBar, { backgroundColor: theme.colors.surfaceContainer, borderColor: theme.colors.outlineVariant }]}
-    >
-      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" style={styles.searchIcon}>
-        <Path
-          d="M21 21L16.65 16.65M19 11C19 15.4183 15.4183 19 11 19C6.58172 19 3 15.4183 3 11C3 6.58172 6.58172 3 11 3C15.4183 3 19 6.58172 19 11Z"
-          stroke={theme.colors.onSurfaceVariant}
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
-      </Svg>
-      <BodyMedium color={theme.colors.onSurfaceVariant}>
-        Search by text in screenshots...
-      </BodyMedium>
-    </Pressable>
-  );
+  const QUICK_ACTIONS = [
+    {
+      title: 'Scan Gallery',
+      description: 'Index new screenshots',
+      icon: (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M3 7V5C3 3.895 3.895 3 5 3H7M17 3H19C20.105 3 21 3.895 21 5V7M21 17V19C21 20.105 20.105 21 19 21H17M7 21H5C3.895 21 3 20.105 3 19V17"
+            stroke={theme.colors.primary}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+          <Path
+            d="M12 8V16M8 12H16"
+            stroke={theme.colors.primary}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        </Svg>
+      ),
+      accentColor: theme.colors.primary,
+      onPress: () => { navigation.navigate('GalleryTab'); startScan(); },
+    },
+    {
+      title: 'Cleanup',
+      description: 'Remove duplicates & junk',
+      icon: (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M19 7L5 7M10 11V17M14 11V17M6 7L6 20C6 20.552 6.448 21 7 21L17 21C17.552 21 18 20.552 18 20L18 7"
+            stroke={theme.colors.error}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        </Svg>
+      ),
+      accentColor: theme.colors.error,
+      onPress: () => navigation.navigate('CleanupTab'),
+    },
+    {
+      title: 'Collections',
+      description: 'Browse organized folders',
+      icon: (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M19 11H5M19 11C20.105 11 21 11.895 21 13V19C21 20.105 20.105 21 19 21H5C3.895 21 3 20.105 3 19V13C3 11.895 3.895 11 5 11M19 11V5C19 3.895 18.105 3 17 3H7C5.895 3 5 3.895 5 5V11"
+            stroke={theme.colors.secondary}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        </Svg>
+      ),
+      accentColor: theme.colors.secondary,
+      onPress: () => navigation.navigate('CollectionsTab'),
+    },
+    {
+      title: 'Analytics',
+      description: 'View classification data',
+      icon: (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M18 20V10M12 20V4M6 20V14"
+            stroke={theme.colors.tertiary}
+            strokeWidth={2.5}
+            strokeLinecap="round"
+          />
+        </Svg>
+      ),
+      accentColor: theme.colors.tertiary,
+      onPress: () => navigation.navigate('Analytics'),
+    },
+  ];
+
+  // ─── Render ───────────────────────────────────────────────────────
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -114,8 +165,8 @@ export const HomeScreen: React.FC = () => {
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingTop: insets.top + 16,
-            paddingBottom: insets.bottom + 96,
+            paddingTop: insets.top + 20,
+            paddingBottom: insets.bottom + 100,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -127,138 +178,85 @@ export const HomeScreen: React.FC = () => {
           />
         }
       >
-        {/* Greetings */}
-        <View style={styles.header}>
-          <HeadlineMedium style={styles.welcomeText}>Hello, SnapSorter</HeadlineMedium>
-          <BodySmall color={theme.colors.onSurfaceVariant}>
-            Keep your screenshot library clean and organized
-          </BodySmall>
-        </View>
-
-        {/* Search Bar mock trigger */}
-        {mockSearchBar}
-
-        {/* Storage Summary */}
-        <Animated.View entering={FadeInDown.delay(100).duration(450)}>
-          <GlassCard style={styles.storageCard} animated={Boolean(stats && stats.duplicateCount > 0)}>
-            <View style={styles.storageHeader}>
-              <View style={styles.storageProgress}>
-                <ProgressRing
-                  progress={stats ? Math.min(1, stats.totalCount / 500) : 0.1} // Assume 500 is a normal batch
-                  size={60}
-                  strokeWidth={5}
-                  color={theme.colors.primary}
-                  showPercentage={false}
-                />
-                <View style={styles.progressInnerLabel}>
-                  <LabelMedium style={{ fontWeight: '700' }}>{stats?.totalCount || 0}</LabelMedium>
-                </View>
-              </View>
-              <View style={styles.storageText}>
-                <TitleMedium>Screenshot Storage</TitleMedium>
-                <BodySmall color={theme.colors.onSurfaceVariant}>
-                  Total Size: {stats ? formatBytes(stats.totalSize) : '0 B'}
-                </BodySmall>
-              </View>
-            </View>
-
-            {stats && stats.duplicateCount > 0 && (
-              <View style={[styles.alertBanner, { backgroundColor: `${theme.colors.error}12` }]}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                  <Path
-                    d="M12 9V14M12 17.01H12.01M12 21C16.9706 21 21 16.9706 21 12C21 7.02944 16.9706 3 12 3C7.02944 3 3 7.02944 3 12C3 16.9706 7.02944 21 12 21Z"
-                    stroke={theme.colors.error}
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </Svg>
-                <BodySmall color={theme.colors.error} style={{ flex: 1, marginLeft: 8 }}>
-                  Found {stats.duplicateCount} duplicate screenshots ({formatBytes(stats.duplicateSize)})
-                </BodySmall>
-                <Pressable onPress={() => navigation.navigate('CleanupTab', { screen: 'Duplicates' })}>
-                  <LabelLarge color={theme.colors.error} style={{ fontWeight: '600' }}>Clean Now</LabelLarge>
-                </Pressable>
-              </View>
-            )}
-          </GlassCard>
+        {/* ── Header with greeting ── */}
+        <Animated.View entering={FadeInDown.duration(400)} style={styles.header}>
+          <TitleSmall color={theme.colors.onSurfaceVariant}>{greeting}</TitleSmall>
+          <HeadlineMedium style={styles.appName}>SnapSort</HeadlineMedium>
         </Animated.View>
 
-        {/* Quick Actions */}
-        <View style={styles.section}>
-          <LabelLarge style={styles.sectionTitle} color={theme.colors.primary}>
-            Quick Actions
-          </LabelLarge>
-          <View style={styles.quickActionsGrid}>
-            {renderQuickAction(
-              'Analyze Gallery',
-              'Scan new screenshots',
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M3 7V5C3 3.895 3.895 3 5 3H7M17 3H19C20.105 3 21 3.895 21 5V7M21 17V19C21 20.105 20.105 21 19 21H17M7 21H5C3.895 21 3 20.105 3 19V17M12 8V16M8 12H16"
-                  stroke={theme.colors.primary}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                />
-              </Svg>,
-              () => {
-                navigation.navigate('GalleryTab'); // Switches to Gallery Tab
-                startScan();
+        {/* ── Search trigger ── */}
+        <Animated.View entering={FadeInDown.delay(60).duration(400)}>
+          <Pressable
+            onPress={() => navigation.navigate('Search')}
+            accessibilityRole="search"
+            accessibilityLabel="Search screenshots"
+            style={[
+              styles.searchTrigger,
+              {
+                backgroundColor: theme.colors.surfaceContainer,
+                borderColor: theme.colors.outlineVariant,
               },
-              0
-            )}
-            {renderQuickAction(
-              'Smart Cleanup',
-              'Remove junk & old pics',
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M19 7L5 7M10 11V17M14 11V17M4 7L20 7M6 7L6 20C6 20.552 6.448 21 7 21L17 21C17.552 21 18 20.552 18 20L18 7"
-                  stroke={theme.colors.primary}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                />
-              </Svg>,
-              () => navigation.navigate('CleanupTab'),
-              1
-            )}
-            {renderQuickAction(
-              'Visual Analytics',
-              'Check classification data',
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M18 20V10M12 20V4M6 20V14"
-                  stroke={theme.colors.primary}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                />
-              </Svg>,
-              () => navigation.navigate('Analytics'),
-              2
-            )}
+            ]}
+          >
+            <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M21 21L16.65 16.65M19 11C19 15.4183 15.4183 19 11 19C6.58172 19 3 15.4183 3 11C3 6.58172 6.58172 3 11 3C15.4183 3 19 6.58172 19 11Z"
+                stroke={theme.colors.onSurfaceVariant}
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+            </Svg>
+            <BodyMedium color={theme.colors.onSurfaceVariant} style={styles.searchPlaceholder}>
+              Search by text in screenshots...
+            </BodyMedium>
+          </Pressable>
+        </Animated.View>
 
-            {renderQuickAction(
-              'Explore Collections',
-              'View auto-generated folders',
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M19 11H5M19 11C20.105 11 21 11.895 21 13V19C21 20.105 20.105 21 19 21H5C3.895 21 3 20.105 3 19V13C3 11.895 3.895 11 5 11M19 11V5C19 3.895 18.105 3 17 3H7C5.895 3 5 3.895 5 5V11"
-                  stroke={theme.colors.primary}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                />
-              </Svg>,
-              () => navigation.navigate('CollectionsTab'),
-              3
-            )}
-          </View>
-        </View>
+        {/* ── Stats row ── */}
+        {stats && (
+          <Animated.View entering={FadeInDown.delay(120).duration(400)} style={styles.statsRow}>
+            <SurfaceCard style={styles.statCard} elevation={1} padding={14}>
+              <Overline color={theme.colors.onSurfaceVariant}>Total</Overline>
+              <Numeric style={styles.statNumber}>{stats.totalCount}</Numeric>
+              <BodySmall color={theme.colors.onSurfaceVariant}>screenshots</BodySmall>
+            </SurfaceCard>
 
-        {/* AI Suggestions / Action Card */}
+            <SurfaceCard style={styles.statCard} elevation={1} padding={14}>
+              <Overline color={theme.colors.onSurfaceVariant}>Storage</Overline>
+              <TitleMedium style={[styles.statValue, { color: theme.colors.primary }]}>
+                {formatBytes(stats.totalSize)}
+              </TitleMedium>
+              <BodySmall color={theme.colors.onSurfaceVariant}>used</BodySmall>
+            </SurfaceCard>
+
+            {stats.duplicateCount > 0 ? (
+              <SurfaceCard style={styles.statCard} elevation={1} padding={14}>
+                <Overline color={theme.colors.onSurfaceVariant}>Duplicates</Overline>
+                <TitleMedium style={[styles.statValue, { color: theme.colors.error }]}>
+                  {stats.duplicateCount}
+                </TitleMedium>
+                <Pressable onPress={() => navigation.navigate('CleanupTab')}>
+                  <LabelMedium color={theme.colors.error} style={{ fontWeight: '600' }}>Clean →</LabelMedium>
+                </Pressable>
+              </SurfaceCard>
+            ) : (
+              <SurfaceCard style={styles.statCard} elevation={1} padding={14}>
+                <Overline color={theme.colors.onSurfaceVariant}>Uncategorized</Overline>
+                <TitleMedium style={[styles.statValue, { color: theme.colors.onSurface }]}>
+                  {stats.uncategorizedCount}
+                </TitleMedium>
+                <BodySmall color={theme.colors.onSurfaceVariant}>to sort</BodySmall>
+              </SurfaceCard>
+            )}
+          </Animated.View>
+        )}
+
+        {/* ── AI suggestion card ── */}
         {stats && stats.uncategorizedCount > 0 && (
-          <Animated.View entering={FadeInDown.delay(200).duration(450)}>
-            <GlassCard style={styles.suggestionCard}>
-              <View style={styles.suggestionHeader}>
-                <View style={[styles.suggestionIconRing, { backgroundColor: `${theme.colors.primary}15` }]}>
+          <Animated.View entering={FadeInDown.delay(180).duration(400)}>
+            <GlassCard animated style={styles.suggestionCard}>
+              <View style={styles.suggestionRow}>
+                <View style={[styles.suggestionIcon, { backgroundColor: theme.colors.primaryMuted }]}>
                   <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M9.813 15.904L9 21L14.187 18.084M15 3.5C18.5 7.5 19 9 20.5 10.5M4 14.5C6 15 7.5 16 9.813 15.904M9.813 15.904L14.813 11.404C15.813 10.404 15.813 8.813 14.813 7.813C13.813 6.813 12.22 6.813 11.22 7.813L6.22 12.313"
@@ -269,31 +267,57 @@ export const HomeScreen: React.FC = () => {
                   </Svg>
                 </View>
                 <View style={styles.suggestionText}>
-                  <TitleSmall style={{ fontWeight: '600' }}>AI Categorization Suggestion</TitleSmall>
+                  <TitleSmall style={{ fontWeight: '600' }}>AI Suggestion</TitleSmall>
                   <BodySmall color={theme.colors.onSurfaceVariant}>
-                    You have {stats.uncategorizedCount} uncategorized screenshots. Let SnapSort index and sort them.
+                    {stats.uncategorizedCount} screenshots haven't been categorized yet
                   </BodySmall>
                 </View>
               </View>
               <Pressable
-                onPress={() => {
-                  navigation.navigate('GalleryTab');
-                  startScan();
-                }}
+                onPress={() => { navigation.navigate('GalleryTab'); startScan(); }}
                 style={[styles.suggestionButton, { backgroundColor: theme.colors.primary }]}
               >
-                <LabelLarge color="#FFFFFF" style={{ fontWeight: '600' }}>Sort Screenshots Now</LabelLarge>
+                <LabelLarge color="#FFFFFF" style={{ fontWeight: '600' }}>Sort Now</LabelLarge>
               </Pressable>
             </GlassCard>
           </Animated.View>
         )}
 
-        {/* Recent Screenshots Horizontal Carousel */}
+        {/* ── Quick Actions ── */}
         <View style={styles.section}>
-          <View style={styles.sectionHeaderRow}>
-            <LabelLarge style={styles.sectionTitle} color={theme.colors.primary}>
-              Recent Screenshots
-            </LabelLarge>
+          <Overline color={theme.colors.onSurfaceVariant} style={styles.sectionLabel}>
+            Quick Actions
+          </Overline>
+          <View style={styles.actionsGrid}>
+            {QUICK_ACTIONS.map((action, index) => (
+              <Animated.View
+                key={action.title}
+                entering={FadeInDown.delay(200 + index * 60).duration(360)}
+                style={styles.actionItemWrapper}
+              >
+                <SurfaceCard
+                  onPress={action.onPress}
+                  elevation={1}
+                  padding={14}
+                  style={styles.actionCard}
+                >
+                  <View style={[styles.actionIconRing, { backgroundColor: `${action.accentColor}12` }]}>
+                    {action.icon}
+                  </View>
+                  <TitleSmall style={{ fontWeight: '600' }}>{action.title}</TitleSmall>
+                  <BodySmall color={theme.colors.onSurfaceVariant} numberOfLines={1}>
+                    {action.description}
+                  </BodySmall>
+                </SurfaceCard>
+              </Animated.View>
+            ))}
+          </View>
+        </View>
+
+        {/* ── Recent Screenshots ── */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Overline color={theme.colors.onSurfaceVariant}>Recent</Overline>
             <Pressable onPress={() => navigation.navigate('GalleryTab')}>
               <LabelMedium color={theme.colors.primary}>View All</LabelMedium>
             </Pressable>
@@ -307,13 +331,13 @@ export const HomeScreen: React.FC = () => {
               showsHorizontalScrollIndicator={false}
               renderItem={({ item, index }) => (
                 <Animated.View
-                  entering={FadeInRight.delay(index * 60).duration(300)}
-                  style={{ marginRight: 12 }}
+                  entering={FadeInRight.delay(index * 50).duration(280)}
+                  style={{ marginRight: 10 }}
                 >
                   <ScreenshotThumbnail
                     uri={item.uri}
-                    width={110}
-                    height={180}
+                    width={102}
+                    height={168}
                     onPress={() => handleRecentScreenshotPress(item)}
                     showCategory={!!item.categoryId}
                     isFavorite={item.isFavorite}
@@ -321,14 +345,14 @@ export const HomeScreen: React.FC = () => {
                   />
                 </Animated.View>
               )}
-              contentContainerStyle={{ paddingLeft: 4 }}
+              contentContainerStyle={{ paddingLeft: 2 }}
             />
           ) : (
-            <GlassCard style={styles.emptyRecentCard}>
+            <SurfaceCard style={styles.emptyRecentCard} elevation={0}>
               <BodySmall color={theme.colors.onSurfaceVariant} align="center">
-                No screenshots indexed yet. Run a gallery analysis scan to populate your library.
+                No screenshots indexed yet.{'\n'}Run a gallery scan to populate your library.
               </BodySmall>
-            </GlassCard>
+            </SurfaceCard>
           )}
         </View>
       </ScrollView>
@@ -369,129 +393,108 @@ export const HomeScreen: React.FC = () => {
           }
         />
       )}
-
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     gap: 20,
   },
   header: {
-    gap: 4,
-    marginBottom: 4,
+    gap: 2,
   },
-  welcomeText: {
+  appName: {
     fontWeight: '700',
+    letterSpacing: -0.3,
   },
-  searchBar: {
+  searchTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 52,
-    borderRadius: 24,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    elevation: 1,
-  },
-  searchIcon: {
-    marginRight: 10,
-  },
-  storageCard: {
-    gap: 16,
-  },
-  storageHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  storageProgress: {
-    position: 'relative',
-    width: 60,
-    height: 60,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  progressInnerLabel: {
-    position: 'absolute',
-  },
-  storageText: {
-    flex: 1,
-    gap: 2,
-  },
-  alertBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
+    height: 46,
     borderRadius: 12,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    gap: 10,
   },
-  section: {
-    gap: 12,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingRight: 4,
-  },
-  sectionTitle: {
-    fontWeight: '600',
-  },
-  quickActionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  quickActionCard: {
-    padding: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 16,
-  },
-  quickActionIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  quickActionTextContainer: {
+  searchPlaceholder: {
     flex: 1,
-    gap: 2,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  statCard: {
+    flex: 1,
+    gap: 3,
+  },
+  statNumber: {
+    lineHeight: 34,
+  },
+  statValue: {
+    fontWeight: '700',
+    marginVertical: 2,
   },
   suggestionCard: {
-    gap: 16,
+    gap: 14,
   },
-  suggestionHeader: {
+  suggestionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 14,
   },
-  suggestionIconRing: {
+  suggestionIcon: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
+    borderRadius: 12,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   suggestionText: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
   suggestionButton: {
     height: 44,
     borderRadius: 12,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  section: {
+    gap: 12,
+  },
+  sectionLabel: {
+    marginLeft: 2,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  actionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  actionItemWrapper: {
+    width: '48%',
+  },
+  actionCard: {
+    gap: 8,
+  },
+  actionIconRing: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyRecentCard: {
     padding: 24,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 80,
   },
 });

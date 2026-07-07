@@ -1,6 +1,6 @@
 /**
- * SnapSort AI — Scanner Screen
- * Main gallery view with FlashList, pull-to-refresh, and selection mode
+ * SnapSort AI — Scanner (Gallery) Screen
+ * Redesigned gallery with cleaner header, better selection toolbar, and improved states
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -19,6 +19,7 @@ import Animated, {
   useSharedValue,
   useAnimatedScrollHandler,
   FadeInDown,
+  FadeInUp,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +36,8 @@ import {
   ProgressRing,
   TitleSmall,
   BodySmall,
+  LabelMedium,
+  Overline,
   Toast,
   GlassCard,
 } from '@shared/components';
@@ -45,6 +48,7 @@ const GRID_GAP = LAYOUT.GRID_GAP;
 const NUM_COLUMNS = LAYOUT.GRID_COLUMNS;
 const ITEM_WIDTH = (SCREEN_WIDTH - GRID_GAP * (NUM_COLUMNS + 1)) / NUM_COLUMNS;
 const ITEM_HEIGHT = ITEM_WIDTH * 1.6;
+const HEADER_HEIGHT = 120;
 
 const AnimatedFlashList = Animated.createAnimatedComponent(
   FlashList as unknown as new () => FlashList<Screenshot>,
@@ -88,7 +92,7 @@ export const ScannerScreen: React.FC = () => {
   const handleDeleteSelected = useCallback(async () => {
     const count = selectedIds.size;
     await deleteSelected();
-    showToast(`Successfully deleted ${count} screenshot${count !== 1 ? 's' : ''}`, 'success');
+    showToast(`Deleted ${count} screenshot${count !== 1 ? 's' : ''}`, 'success');
   }, [deleteSelected, selectedIds.size, showToast]);
 
   useEffect(() => {
@@ -112,7 +116,6 @@ export const ScannerScreen: React.FC = () => {
     [isSelectionMode, toggleSelection, navigation],
   );
 
-
   const handleScreenshotLongPress = useCallback(
     (screenshot: Screenshot) => {
       if (!isSelectionMode) {
@@ -125,7 +128,7 @@ export const ScannerScreen: React.FC = () => {
 
   const renderItem = useCallback(
     ({ item, index }: { item: Screenshot; index: number }) => (
-      <Animated.View entering={FadeInDown.delay(index * 30).duration(300)}>
+      <Animated.View entering={FadeInDown.delay(Math.min(index * 25, 200)).duration(280)}>
         <ScreenshotThumbnail
           uri={item.uri}
           width={ITEM_WIDTH}
@@ -148,15 +151,13 @@ export const ScannerScreen: React.FC = () => {
 
   const keyExtractor = useCallback((item: Screenshot) => item.id, []);
 
-  const subtitle = useMemo(() => {
-    return `${totalCount.toLocaleString()} screenshots`;
-  }, [totalCount]);
+  const subtitle = useMemo(() => `${totalCount.toLocaleString()} screenshots`, [totalCount]);
 
   const headerRightAction = useMemo(() => {
     if (isSelectionMode) {
       return (
-        <Pressable onPress={clearSelection} hitSlop={8}>
-          <TitleSmall color={theme.colors.primary}>Cancel</TitleSmall>
+        <Pressable onPress={clearSelection} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel selection">
+          <LabelMedium color={theme.colors.primary} style={{ fontWeight: '600' }}>Cancel</LabelMedium>
         </Pressable>
       );
     }
@@ -207,43 +208,35 @@ export const ScannerScreen: React.FC = () => {
   if (!isLoading && screenshots.length === 0) {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-        <StatusBar
-          barStyle={theme.isDark ? 'light-content' : 'dark-content'}
-          backgroundColor={theme.colors.background}
-        />
+        <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.colors.background} />
         {scanProgress.isScanning ? (
           <View style={styles.scanningContainer}>
-            <Animated.View entering={FadeInDown.duration(400).springify()}>
+            <Animated.View entering={FadeInDown.duration(400).springify()} style={styles.scanningInner}>
               <GlassCard animated style={styles.scanningCard}>
                 <View style={styles.scanningHeader}>
                   <ProgressRing
-                    progress={
-                      scanProgress.totalFound > 0
-                        ? scanProgress.processed / scanProgress.totalFound
-                        : 0.1
-                    }
-                    size={80}
+                    progress={scanProgress.totalFound > 0 ? scanProgress.processed / scanProgress.totalFound : 0.1}
+                    size={72}
                     strokeWidth={6}
                     color={theme.colors.primary}
                     showPercentage={true}
                   />
                   <View style={styles.scanningText}>
-                    <TitleSmall style={{ fontSize: 18, fontWeight: '600', color: theme.colors.onSurface }}>
-                      Analyzing Gallery
-                    </TitleSmall>
+                    <TitleSmall style={{ fontWeight: '600' }}>Analyzing Gallery</TitleSmall>
                     <BodySmall color={theme.colors.onSurfaceVariant}>
-                      Finding screenshots and analyzing content...
+                      Finding and indexing screenshots...
                     </BodySmall>
                   </View>
                 </View>
-                <View style={styles.scanningDetails}>
-                  <View style={styles.detailRow}>
-                    <BodySmall color={theme.colors.onSurfaceVariant}>Screenshots Found</BodySmall>
-                    <TitleSmall style={{ color: theme.colors.onSurface }}>{scanProgress.totalFound}</TitleSmall>
+                <View style={[styles.scanningStats, { borderTopColor: theme.colors.outlineVariant }]}>
+                  <View style={styles.statItem}>
+                    <Overline color={theme.colors.onSurfaceVariant}>Found</Overline>
+                    <TitleSmall>{scanProgress.totalFound}</TitleSmall>
                   </View>
-                  <View style={styles.detailRow}>
-                    <BodySmall color={theme.colors.onSurfaceVariant}>Processed</BodySmall>
-                    <TitleSmall style={{ color: theme.colors.onSurface }}>{scanProgress.processed}</TitleSmall>
+                  <View style={[styles.statDivider, { backgroundColor: theme.colors.outlineVariant }]} />
+                  <View style={styles.statItem}>
+                    <Overline color={theme.colors.onSurfaceVariant}>Processed</Overline>
+                    <TitleSmall>{scanProgress.processed}</TitleSmall>
                   </View>
                 </View>
               </GlassCard>
@@ -262,14 +255,11 @@ export const ScannerScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <StatusBar
-        barStyle={theme.isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={theme.colors.background}
-      />
+      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.colors.background} />
 
       <AnimatedHeader
         scrollY={scrollY}
-        title="SnapSort AI"
+        title="Gallery"
         subtitle={subtitle}
         rightAction={headerRightAction}
       />
@@ -285,64 +275,75 @@ export const ScannerScreen: React.FC = () => {
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
         contentContainerStyle={{
-          paddingTop: 140 + insets.top,
+          paddingTop: HEADER_HEIGHT + insets.top + 8,
           paddingHorizontal: GRID_GAP,
-          paddingBottom: insets.bottom + 80,
+          paddingBottom: insets.bottom + 88,
         }}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={refreshScreenshots}
             tintColor={theme.colors.primary}
-            progressViewOffset={140 + insets.top}
+            progressViewOffset={HEADER_HEIGHT + insets.top}
           />
         }
         showsVerticalScrollIndicator={false}
       />
 
       {/* Scan FAB */}
-      {renderScanFAB()}
+      {!isSelectionMode && renderScanFAB()}
 
-      {/* Selection toolbar */}
+      {/* Selection toolbar — elevated bar at bottom */}
       {isSelectionMode && (
         <Animated.View
-          entering={FadeInDown.springify()}
+          entering={FadeInUp.duration(220).springify()}
           style={[
             styles.selectionBar,
             {
-              backgroundColor: theme.colors.primaryContainer,
+              backgroundColor: theme.colors.surface,
+              borderTopColor: theme.colors.outlineVariant,
               paddingBottom: insets.bottom + 8,
             },
           ]}
         >
-          <BodySmall color={theme.colors.onPrimaryContainer}>
+          <TitleSmall color={theme.colors.onSurface}>
             {selectedIds.size} selected
-          </BodySmall>
+          </TitleSmall>
           <View style={styles.selectionActions}>
+            {/* Favorite */}
             <Pressable
               onPress={() => {
                 const ids = Array.from(selectedIds);
                 ids.forEach((id) => toggleFavorite(id));
                 clearSelection();
-                showToast(`Favorited ${ids.length} item${ids.length !== 1 ? 's' : ''}`, 'success');
+                showToast(`Favorited ${ids.length} screenshot${ids.length !== 1 ? 's' : ''}`, 'success');
               }}
-              style={styles.selectionAction}
+              style={styles.selectionActionBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Add to favorites"
             >
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
                 <Path
                   d="M12 21.35L10.55 20.03C5.4 15.36 2 12.28 2 8.5C2 5.42 4.42 3 7.5 3C9.24 3 10.91 3.81 12 5.09C13.09 3.81 14.76 3 16.5 3C19.58 3 22 5.42 22 8.5C22 12.28 18.6 15.36 13.45 20.04L12 21.35Z"
-                  stroke={theme.colors.onPrimaryContainer}
-                  strokeWidth={2}
+                  stroke={theme.colors.primary}
+                  strokeWidth={1.8}
                   fill="none"
                 />
               </Svg>
             </Pressable>
-            <Pressable onPress={handleDeleteSelected} style={styles.selectionAction}>
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+
+            {/* Delete */}
+            <Pressable
+              onPress={handleDeleteSelected}
+              style={[styles.selectionActionBtn, { backgroundColor: `${theme.colors.error}12`, borderRadius: 10 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Delete selected"
+            >
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
                 <Path
                   d="M3 6H5H21M8 6V4C8 3.448 8.448 3 9 3H15C15.552 3 16 3.448 16 4V6M19 6V20C19 20.552 18.552 21 18 21H6C5.448 21 5 20.552 5 20V6"
                   stroke={theme.colors.error}
-                  strokeWidth={2}
+                  strokeWidth={1.8}
                   strokeLinecap="round"
                 />
               </Svg>
@@ -362,9 +363,7 @@ export const ScannerScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   gridItem: {
     margin: GRID_GAP / 2,
   },
@@ -377,20 +376,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   selectionActions: {
     flexDirection: 'row',
-    gap: 20,
+    gap: 12,
+    alignItems: 'center',
   },
-  selectionAction: {
-    padding: 8,
+  selectionActionBtn: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scanningContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
+  },
+  scanningInner: {
+    width: '100%',
   },
   scanningCard: {
     width: '100%',
@@ -406,16 +413,20 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 6,
   },
-  scanningDetails: {
+  scanningStats: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 16,
   },
-  detailRow: {
+  statItem: {
+    flex: 1,
     alignItems: 'center',
     gap: 4,
-    flex: 1,
+  },
+  statDivider: {
+    width: 1,
+    height: 32,
+    marginHorizontal: 16,
   },
 });

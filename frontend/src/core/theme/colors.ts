@@ -1,10 +1,10 @@
 /**
- * SnapSort AI — Material Design 3 Color System
- * HSL-based color tokens with semantic naming
+ * SnapSort AI — Refined Color System
+ * Warm neutrals, intentional accent usage, WCAG-compliant
  */
 
 export const palette = {
-  // Primary — Indigo
+  // Primary — Indigo (unchanged, well-chosen)
   primary50: '#EEF2FF',
   primary100: '#E0E7FF',
   primary200: '#C7D2FE',
@@ -16,19 +16,19 @@ export const palette = {
   primary800: '#3730A3',
   primary900: '#312E81',
 
-  // Secondary — Cyan
-  secondary50: '#ECFEFF',
-  secondary100: '#CFFAFE',
-  secondary200: '#A5F3FC',
-  secondary300: '#67E8F9',
-  secondary400: '#22D3EE',
-  secondary500: '#06B6D4',
-  secondary600: '#0891B2',
-  secondary700: '#0E7490',
-  secondary800: '#155E75',
-  secondary900: '#164E63',
+  // Secondary — Violet (refined, harmonizes with primary)
+  secondary50: '#F5F3FF',
+  secondary100: '#EDE9FE',
+  secondary200: '#DDD6FE',
+  secondary300: '#C4B5FD',
+  secondary400: '#A78BFA',
+  secondary500: '#8B5CF6',
+  secondary600: '#7C3AED',
+  secondary700: '#6D28D9',
+  secondary800: '#5B21B6',
+  secondary900: '#4C1D95',
 
-  // Tertiary — Rose
+  // Tertiary — Rose (accent, used very sparingly)
   tertiary50: '#FFF1F2',
   tertiary100: '#FFE4E6',
   tertiary200: '#FECDD3',
@@ -40,26 +40,32 @@ export const palette = {
   tertiary800: '#9F1239',
   tertiary900: '#881337',
 
-  // Neutral
+  // Neutral — Warm (slightly warm, not cold gray)
   neutral0: '#FFFFFF',
-  neutral50: '#FAFAFA',
-  neutral100: '#F5F5F5',
-  neutral200: '#E5E5E5',
-  neutral300: '#D4D4D4',
-  neutral400: '#A3A3A3',
-  neutral500: '#737373',
-  neutral600: '#525252',
-  neutral700: '#404040',
-  neutral800: '#262626',
-  neutral850: '#1C1C1E',
-  neutral900: '#171717',
-  neutral950: '#0A0A0A',
+  neutral50: '#FAFAF9',
+  neutral100: '#F5F5F4',
+  neutral150: '#EEEEEC',
+  neutral200: '#E7E7E4',
+  neutral300: '#D4D4CE',
+  neutral400: '#A8A8A0',
+  neutral500: '#78786E',
+  neutral600: '#57574F',
+  neutral700: '#3C3C34',
+  neutral750: '#2E2E28',
+  neutral800: '#232320',
+  neutral850: '#1C1C1A',
+  neutral900: '#141412',
+  neutral950: '#0F0F0E',
 
   // Semantic
   success: '#10B981',
+  successLight: '#34D399',
   warning: '#F59E0B',
+  warningLight: '#FBBF24',
   error: '#EF4444',
+  errorLight: '#F87171',
   info: '#3B82F6',
+  infoLight: '#60A5FA',
 
   // Transparent
   transparent: 'transparent',
@@ -68,8 +74,11 @@ export const palette = {
 } as const;
 
 export interface ThemeColors {
-  // Surface colors
+  // Page background
   background: string;
+  backgroundSubtle: string;
+
+  // Surface layers (cards, sheets)
   surface: string;
   surfaceVariant: string;
   surfaceElevated: string;
@@ -82,8 +91,9 @@ export interface ThemeColors {
   onSurfaceVariant: string;
   onSurfaceDisabled: string;
 
-  // Primary
+  // Primary brand
   primary: string;
+  primaryMuted: string;
   onPrimary: string;
   primaryContainer: string;
   onPrimaryContainer: string;
@@ -105,16 +115,17 @@ export interface ThemeColors {
   info: string;
   onError: string;
 
-  // UI elements
+  // Structural
   outline: string;
   outlineVariant: string;
+  outlineSubtle: string;
   divider: string;
   shadow: string;
   scrim: string;
   inverseSurface: string;
   inverseOnSurface: string;
 
-  // Glass
+  // Glass (used sparingly for accent cards)
   glassBg: string;
   glassBorder: string;
 
@@ -122,26 +133,30 @@ export interface ThemeColors {
   skeletonBase: string;
   skeletonHighlight: string;
 
-  // Tab bar
+  // Navigation
   tabBarBackground: string;
   tabBarActive: string;
   tabBarInactive: string;
+  tabBarIndicator: string;
 }
 
 export const lightColors: ThemeColors = {
   background: palette.neutral50,
+  backgroundSubtle: palette.neutral100,
+
   surface: palette.neutral0,
   surfaceVariant: palette.neutral100,
   surfaceElevated: palette.neutral0,
-  surfaceContainer: '#F3F2F7',
-  surfaceContainerHigh: '#ECEAF4',
+  surfaceContainer: palette.neutral100,
+  surfaceContainerHigh: palette.neutral150,
 
   onBackground: palette.neutral900,
   onSurface: palette.neutral900,
-  onSurfaceVariant: palette.neutral600,
-  onSurfaceDisabled: palette.neutral400,
+  onSurfaceVariant: palette.neutral500,
+  onSurfaceDisabled: palette.neutral300,
 
   primary: palette.primary600,
+  primaryMuted: `${palette.primary600}14`,
   onPrimary: palette.neutral0,
   primaryContainer: palette.primary100,
   onPrimaryContainer: palette.primary800,
@@ -160,39 +175,45 @@ export const lightColors: ThemeColors = {
   info: palette.info,
   onError: palette.neutral0,
 
-  outline: palette.neutral300,
-  outlineVariant: palette.neutral200,
-  divider: palette.neutral200,
-  shadow: 'rgba(0, 0, 0, 0.08)',
+  outline: palette.neutral200,
+  outlineVariant: palette.neutral150,
+  outlineSubtle: 'rgba(0,0,0,0.06)',
+  divider: palette.neutral150,
+  shadow: 'rgba(0, 0, 0, 0.07)',
   scrim: 'rgba(0, 0, 0, 0.32)',
   inverseSurface: palette.neutral800,
   inverseOnSurface: palette.neutral100,
 
-  glassBg: 'rgba(255, 255, 255, 0.72)',
-  glassBorder: 'rgba(255, 255, 255, 0.3)',
+  glassBg: 'rgba(255, 255, 255, 0.76)',
+  glassBorder: 'rgba(255, 255, 255, 0.4)',
 
-  skeletonBase: palette.neutral200,
+  skeletonBase: palette.neutral150,
   skeletonHighlight: palette.neutral100,
 
-  tabBarBackground: 'rgba(255, 255, 255, 0.92)',
+  tabBarBackground: 'rgba(250, 250, 249, 0.94)',
   tabBarActive: palette.primary600,
   tabBarInactive: palette.neutral400,
+  tabBarIndicator: `${palette.primary600}18`,
 };
 
 export const darkColors: ThemeColors = {
+  // Warm dark, not cold/pure black
   background: palette.neutral950,
+  backgroundSubtle: palette.neutral900,
+
   surface: palette.neutral900,
   surfaceVariant: palette.neutral800,
   surfaceElevated: palette.neutral850,
-  surfaceContainer: '#1D1B20',
-  surfaceContainerHigh: '#2B2930',
+  surfaceContainer: palette.neutral850,
+  surfaceContainerHigh: palette.neutral800,
 
   onBackground: palette.neutral100,
   onSurface: palette.neutral100,
   onSurfaceVariant: palette.neutral400,
-  onSurfaceDisabled: palette.neutral600,
+  onSurfaceDisabled: palette.neutral700,
 
   primary: palette.primary400,
+  primaryMuted: `${palette.primary400}18`,
   onPrimary: palette.primary900,
   primaryContainer: palette.primary800,
   onPrimaryContainer: palette.primary200,
@@ -205,27 +226,29 @@ export const darkColors: ThemeColors = {
   tertiary: palette.tertiary400,
   onTertiary: palette.tertiary900,
 
-  success: '#34D399',
-  warning: '#FBBF24',
-  error: '#F87171',
-  info: '#60A5FA',
+  success: palette.successLight,
+  warning: palette.warningLight,
+  error: palette.errorLight,
+  info: palette.infoLight,
   onError: palette.neutral900,
 
-  outline: palette.neutral700,
+  outline: palette.neutral750,
   outlineVariant: palette.neutral800,
+  outlineSubtle: 'rgba(255,255,255,0.05)',
   divider: palette.neutral800,
-  shadow: 'rgba(0, 0, 0, 0.32)',
-  scrim: 'rgba(0, 0, 0, 0.64)',
+  shadow: 'rgba(0, 0, 0, 0.4)',
+  scrim: 'rgba(0, 0, 0, 0.72)',
   inverseSurface: palette.neutral200,
   inverseOnSurface: palette.neutral800,
 
-  glassBg: 'rgba(23, 23, 23, 0.72)',
-  glassBorder: 'rgba(255, 255, 255, 0.08)',
+  glassBg: 'rgba(28, 28, 26, 0.82)',
+  glassBorder: 'rgba(255, 255, 255, 0.07)',
 
   skeletonBase: palette.neutral800,
-  skeletonHighlight: palette.neutral700,
+  skeletonHighlight: palette.neutral750,
 
-  tabBarBackground: 'rgba(10, 10, 10, 0.92)',
+  tabBarBackground: 'rgba(15, 15, 14, 0.94)',
   tabBarActive: palette.primary400,
   tabBarInactive: palette.neutral600,
+  tabBarIndicator: `${palette.primary400}20`,
 };

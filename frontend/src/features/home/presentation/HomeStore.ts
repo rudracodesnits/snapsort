@@ -44,8 +44,14 @@ export const useHomeStore = create<HomeState>((set) => ({
       const screenshotsRes = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
       const recentScreenshots = (screenshotsRes.data || []).slice(0, 10);
 
-      // 2. Get analytics stats
-      const statsRes = await apiClient.get<{ success: boolean; data: any }>('/analytics/stats');
+      interface AnalyticsStats {
+        totalScreenshots: number;
+        totalSizeBytes: number;
+        duplicateCount: number;
+        duplicateSizeBytes: number;
+        categoryDistribution: Record<string, number>;
+      }
+      const statsRes = await apiClient.get<{ success: boolean; data: AnalyticsStats }>('/analytics/stats');
       const backendStats = statsRes.data;
 
       // 3. Get categories to build the categoriesCount UI list
@@ -56,16 +62,16 @@ export const useHomeStore = create<HomeState>((set) => ({
       const uncategorizedCount = backendStats.categoryDistribution['uncategorized'] || 0;
 
       // Filter and map categories for top 4
-      const categoryStats = (categoriesData as any[])
-        .filter((c: any) => c.slug !== 'uncategorized')
-        .map((c: any) => ({
+      const categoryStats = categoriesData
+        .filter(c => c.slug !== 'uncategorized')
+        .map(c => ({
           id: c.id,
           name: c.name,
           color: c.color,
           count: backendStats.categoryDistribution[c.slug] || 0,
         }))
-        .filter((c: any) => c.count > 0)
-        .sort((a: any, b: any) => b.count - a.count)
+        .filter(c => c.count > 0)
+        .sort((a, b) => b.count - a.count)
         .slice(0, 4);
 
       const stats: HomeStats = {

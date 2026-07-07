@@ -39,7 +39,6 @@ export class ScannerRepositoryImpl implements IScannerRepository {
 
         // Filter: only screenshots (by filename pattern or all images)
         if (isScreenshotFilename(filename)) {
-          // TODO: Check if already imported via API
           const exists = await this.existsByUri(photo.image.uri);
           if (exists) continue;
 
@@ -95,26 +94,25 @@ export class ScannerRepositoryImpl implements IScannerRepository {
     filters?: ScreenshotFilters,
   ): Promise<Result<PaginatedResponse<Screenshot>>> {
     try {
-      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots', {
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[]; meta?: { total: number } }>('/screenshots', {
         categoryId: filters?.categoryId,
         isFavorite: filters?.isFavorite,
         isArchived: filters?.isArchived,
         isDuplicate: filters?.isDuplicate,
+        page,
+        limit: pageSize,
       });
 
-      // Mock pagination since backend doesn't support it yet
-      const allData = response.data || [];
-      const startIndex = (page - 1) * pageSize;
-      const paginatedData = allData.slice(startIndex, startIndex + pageSize);
+      const totalItems = response.meta?.total || 0;
 
       return success({
-        data: paginatedData,
+        data: response.data || [],
         meta: {
-          totalItems: allData.length,
+          totalItems,
           page,
           pageSize,
-          totalPages: Math.ceil(allData.length / pageSize),
-          hasNextPage: startIndex + pageSize < allData.length,
+          totalPages: Math.ceil(totalItems / pageSize),
+          hasNextPage: (page * pageSize) < totalItems,
           hasPreviousPage: page > 1,
         },
       });
@@ -204,8 +202,8 @@ export class ScannerRepositoryImpl implements IScannerRepository {
    */
   async existsByUri(uri: string): Promise<boolean> {
     try {
-      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
-      return response.data?.some((s: any) => s.uri === uri) ?? false;
+      const response = await apiClient.get<{ success: boolean; data: { exists: boolean } }>('/screenshots/exists', { uri });
+      return response.data?.exists ?? false;
     } catch {
       return false;
     }
@@ -218,7 +216,7 @@ export class ScannerRepositoryImpl implements IScannerRepository {
     try {
       // In a real app we'd have a specific endpoint, but here we can just fetch and filter
       const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
-      const unprocessed = (response.data || []).filter((s: any) => !s.ocrText).slice(0, limit);
+      const unprocessed = (response.data || []).filter((s: Screenshot) => !s.ocrText).slice(0, limit);
       return success(unprocessed);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get unprocessed'));

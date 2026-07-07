@@ -23,7 +23,15 @@ export interface ICleanupRepository {
  */
 export class StorageAnalyzer {
   async analyze(): Promise<CleanupStats> {
-    const statsRes = await apiClient.get<{ success: boolean; data: any }>('/analytics/stats');
+    interface AnalyticsStats {
+      totalScreenshots?: number;
+      totalSizeBytes?: number;
+      duplicateCount?: number;
+      duplicateSizeBytes?: number;
+      ocrProcessedCount?: number;
+      ocrPendingCount?: number;
+    }
+    const statsRes = await apiClient.get<{ success: boolean; data: AnalyticsStats }>('/analytics/stats');
     const backendStats = statsRes.data;
 
     const screenshotsRes = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');

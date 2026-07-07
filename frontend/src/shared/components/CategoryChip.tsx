@@ -1,6 +1,6 @@
 /**
  * SnapSort AI — CategoryChip Component
- * Colored chip for displaying category tags
+ * Refined chip with adequate touch targets and cleaner visual states
  */
 
 import React, { useCallback } from 'react';
@@ -11,10 +11,13 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useTheme } from '@core/theme';
-import { ANIMATION } from '@core/constants';
-import { LabelMedium } from './Typography';
+import { LabelMedium, LabelSmall } from './Typography';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const SPRING = { damping: 20, stiffness: 300 };
+
+type ChipVariant = 'outline' | 'filled' | 'subtle';
+type ChipSize = 'small' | 'medium';
 
 interface CategoryChipProps {
   label: string;
@@ -23,7 +26,8 @@ interface CategoryChipProps {
   selected?: boolean;
   count?: number;
   onPress?: () => void;
-  size?: 'small' | 'medium';
+  size?: ChipSize;
+  variant?: ChipVariant;
   style?: ViewStyle;
   testID?: string;
 }
@@ -36,6 +40,7 @@ export const CategoryChip: React.FC<CategoryChipProps> = ({
   count,
   onPress,
   size = 'medium',
+  variant = 'outline',
   style,
   testID,
 }) => {
@@ -43,11 +48,11 @@ export const CategoryChip: React.FC<CategoryChipProps> = ({
   const scale = useSharedValue(1);
 
   const handlePressIn = useCallback(() => {
-    scale.value = withSpring(0.95, ANIMATION.SPRING_CONFIG);
+    scale.value = withSpring(0.95, SPRING);
   }, [scale]);
 
   const handlePressOut = useCallback(() => {
-    scale.value = withSpring(1, ANIMATION.SPRING_CONFIG);
+    scale.value = withSpring(1, SPRING);
   }, [scale]);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -55,6 +60,30 @@ export const CategoryChip: React.FC<CategoryChipProps> = ({
   }));
 
   const isSmall = size === 'small';
+  const minHeight = isSmall ? 30 : 36; // Minimum touch target
+
+  const getChipBackground = () => {
+    if (selected) {
+      if (variant === 'filled') return color;
+      return `${color}20`;
+    }
+    if (variant === 'filled') return theme.colors.surfaceVariant;
+    return theme.colors.surfaceContainer;
+  };
+
+  const getChipBorder = () => {
+    if (selected) return color;
+    if (variant === 'filled') return 'transparent';
+    return theme.colors.outlineVariant;
+  };
+
+  const getLabelColor = () => {
+    if (selected) {
+      if (variant === 'filled') return '#FFFFFF';
+      return color;
+    }
+    return theme.colors.onSurface;
+  };
 
   return (
     <AnimatedPressable
@@ -63,30 +92,33 @@ export const CategoryChip: React.FC<CategoryChipProps> = ({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       disabled={!onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${label}${count !== undefined ? `, ${count}` : ''}`}
       style={[
         styles.chip,
         {
-          backgroundColor: selected
-            ? `${color}20`
-            : theme.colors.surfaceContainer,
-          borderColor: selected ? color : theme.colors.outlineVariant,
+          backgroundColor: getChipBackground(),
+          borderColor: getChipBorder(),
+          minHeight,
           paddingHorizontal: isSmall ? 10 : 14,
           paddingVertical: isSmall ? 4 : 8,
-          borderRadius: isSmall ? 14 : 20,
+          borderRadius: isSmall ? 8 : 10,
+          borderWidth: variant === 'filled' ? 0 : 1,
         },
         animatedStyle,
         style,
       ]}
     >
-      {/* Color dot */}
+      {/* Color indicator dot */}
       <View
         style={[
-          styles.colorDot,
+          styles.dot,
           {
             backgroundColor: color,
-            width: isSmall ? 6 : 8,
-            height: isSmall ? 6 : 8,
-            borderRadius: isSmall ? 3 : 4,
+            width: isSmall ? 5 : 7,
+            height: isSmall ? 5 : 7,
+            borderRadius: isSmall ? 2.5 : 3.5,
           },
         ]}
       />
@@ -95,12 +127,11 @@ export const CategoryChip: React.FC<CategoryChipProps> = ({
       {icon && <View style={styles.icon}>{icon}</View>}
 
       {/* Label */}
-      <LabelMedium
-        color={selected ? color : theme.colors.onSurface}
-        style={isSmall ? styles.smallLabel : undefined}
-      >
-        {label}
-      </LabelMedium>
+      {isSmall ? (
+        <LabelSmall color={getLabelColor()}>{label}</LabelSmall>
+      ) : (
+        <LabelMedium color={getLabelColor()}>{label}</LabelMedium>
+      )}
 
       {/* Count badge */}
       {count !== undefined && (
@@ -108,16 +139,16 @@ export const CategoryChip: React.FC<CategoryChipProps> = ({
           style={[
             styles.countBadge,
             {
-              backgroundColor: selected ? color : theme.colors.surfaceVariant,
+              backgroundColor: selected ? `${color}30` : theme.colors.outlineVariant,
             },
           ]}
         >
-          <LabelMedium
-            color={selected ? '#FFFFFF' : theme.colors.onSurfaceVariant}
+          <LabelSmall
+            color={selected ? color : theme.colors.onSurfaceVariant}
             style={styles.countText}
           >
             {count > 999 ? '999+' : count.toString()}
-          </LabelMedium>
+          </LabelSmall>
         </View>
       )}
     </AnimatedPressable>
@@ -128,28 +159,26 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
     gap: 6,
+    alignSelf: 'flex-start',
   },
-  colorDot: {
-    // Dynamic styles applied inline
+  dot: {
+    // Dynamic sizes applied inline
   },
   icon: {
-    width: 16,
-    height: 16,
+    width: 14,
+    height: 14,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  smallLabel: {
-    fontSize: 11,
   },
   countBadge: {
     paddingHorizontal: 6,
     paddingVertical: 1,
-    borderRadius: 10,
-    marginLeft: 2,
+    borderRadius: 8,
+    marginLeft: 1,
   },
   countText: {
     fontSize: 10,
+    lineHeight: 14,
   },
 });

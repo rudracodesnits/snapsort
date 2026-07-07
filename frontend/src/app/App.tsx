@@ -36,21 +36,19 @@ export const App: React.FC = () => {
     initDb();
   }, []);
 
-  if (!dbInitialized) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6366F1" />
-      </View>
-    );
-  }
-
   return (
     <GestureHandlerRootView style={styles.root}>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <RootNavigator />
-        </ThemeProvider>
-      </QueryClientProvider>
+      {!dbInitialized ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#6366F1" />
+        </View>
+      ) : (
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <RootNavigator />
+          </ThemeProvider>
+        </QueryClientProvider>
+      )}
     </GestureHandlerRootView>
   );
 };

@@ -1,6 +1,8 @@
 /**
  * SnapSort AI — GlassCard Component
- * Frosted glass / glassmorphism card with blur effect and animated border
+ * Frosted glass / glassmorphism card — USE SPARINGLY.
+ * Reserved for: hero stats, AI suggestion cards, promotional sections, CTAs.
+ * For general cards, use SurfaceCard instead.
  */
 
 import React, { ReactNode } from 'react';
@@ -18,6 +20,7 @@ interface GlassCardProps {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   intensity?: 'light' | 'medium' | 'heavy';
+  /** Animated shimmer border — for highlighted/active cards only */
   animated?: boolean;
   padding?: number;
   borderRadius?: number;
@@ -30,7 +33,7 @@ export const GlassCard: React.FC<GlassCardProps> = ({
   intensity = 'medium',
   animated = false,
   padding = 16,
-  borderRadius = 20,
+  borderRadius = 18,
   testID,
 }) => {
   const theme = useTheme();
@@ -51,7 +54,11 @@ export const GlassCard: React.FC<GlassCardProps> = ({
     const borderColor = interpolateColor(
       borderProgress.value,
       [0, 0.5, 1],
-      ['rgba(99, 102, 241, 0.3)', 'rgba(6, 182, 212, 0.3)', 'rgba(244, 63, 94, 0.3)'],
+      [
+        theme.isDark ? 'rgba(129,140,248,0.25)' : 'rgba(99,102,241,0.25)',
+        theme.isDark ? 'rgba(167,139,250,0.25)' : 'rgba(139,92,246,0.25)',
+        theme.isDark ? 'rgba(129,140,248,0.25)' : 'rgba(99,102,241,0.25)',
+      ],
     );
     return { borderColor };
   });
@@ -59,23 +66,23 @@ export const GlassCard: React.FC<GlassCardProps> = ({
   const getBackgroundOpacity = (): number => {
     switch (intensity) {
       case 'light':
-        return theme.isDark ? 0.5 : 0.6;
+        return theme.isDark ? 0.45 : 0.6;
       case 'medium':
-        return theme.isDark ? 0.65 : 0.72;
+        return theme.isDark ? 0.6 : 0.72;
       case 'heavy':
-        return theme.isDark ? 0.8 : 0.85;
+        return theme.isDark ? 0.8 : 0.88;
       default:
         return 0.72;
     }
   };
 
   const backgroundColor = theme.isDark
-    ? `rgba(23, 23, 23, ${getBackgroundOpacity()})`
+    ? `rgba(28, 28, 26, ${getBackgroundOpacity()})`
     : `rgba(255, 255, 255, ${getBackgroundOpacity()})`;
 
-  const borderColor = theme.isDark
-    ? 'rgba(255, 255, 255, 0.08)'
-    : 'rgba(255, 255, 255, 0.3)';
+  const staticBorderColor = theme.isDark
+    ? 'rgba(255, 255, 255, 0.07)'
+    : 'rgba(255, 255, 255, 0.45)';
 
   return (
     <Animated.View
@@ -84,7 +91,7 @@ export const GlassCard: React.FC<GlassCardProps> = ({
         styles.container,
         {
           backgroundColor,
-          borderColor,
+          borderColor: staticBorderColor,
           borderRadius,
           padding,
           ...theme.shadows.md,
@@ -93,17 +100,7 @@ export const GlassCard: React.FC<GlassCardProps> = ({
         style,
       ]}
     >
-      {/* Inner glow effect */}
-      <View
-        style={[
-          styles.innerGlow,
-          {
-            borderRadius: borderRadius - 1,
-            opacity: theme.isDark ? 0.03 : 0.08,
-          },
-        ]}
-      />
-      <View style={styles.content}>{children}</View>
+      <View style={[styles.content]}>{children}</View>
     </Animated.View>
   );
 };
@@ -114,13 +111,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
   },
-  innerGlow: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#FFFFFF',
-    pointerEvents: 'none',
-  },
   content: {
     position: 'relative',
-    zIndex: 1,
   },
 });

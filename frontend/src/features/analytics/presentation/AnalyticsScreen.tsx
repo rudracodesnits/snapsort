@@ -1,28 +1,28 @@
+/**
+ * SnapSort AI — Analytics Dashboard Screen
+ * Insights into gallery composition, OCR coverage, and category distribution
+ */
+
 import React, { useEffect } from 'react';
 import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeInUp, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '@core/theme';
 import { CATEGORIES } from '@core/constants';
+import { formatBytes } from '@core/utils';
 import {
   GlassCard,
+  SurfaceCard,
   HeadlineMedium,
   TitleMedium,
   BodySmall,
-  LabelLarge,
+  LabelMedium,
+  Overline,
   ProgressRing,
   EmptyState,
 } from '@shared/components';
 import { useAnalyticsStore } from './AnalyticsStore';
-
-const formatBytes = (bytes: number) => {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-};
 
 interface AnalyticsScreenProps {
   onBackPress?: () => void;
@@ -41,12 +41,24 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
+        <View style={styles.loadingContainer}>
+          <ProgressRing progress={0.6} size={44} showPercentage={false} />
+          <BodySmall color={theme.colors.onSurfaceVariant}>Loading analytics...</BodySmall>
+        </View>
       </View>
     );
   }
 
   const ocrTotal = stats.ocrProcessedCount + stats.ocrPendingCount;
   const ocrProgress = ocrTotal > 0 ? stats.ocrProcessedCount / ocrTotal : 1;
+
+  const categorizedCount = Object.entries(stats.categoryDistribution)
+    .filter(([slug]) => slug !== 'uncategorized')
+    .reduce((sum, [, count]) => sum + count, 0);
+
+  const categorizedPercent = stats.totalScreenshots > 0
+    ? categorizedCount / stats.totalScreenshots
+    : 0;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -65,13 +77,14 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View entering={FadeInUp.springify()} style={styles.header}>
+        {/* Header */}
+        <Animated.View entering={FadeInDown.duration(320)} style={styles.header}>
           {onBackPress && (
-            <Pressable onPress={onBackPress} hitSlop={8} style={styles.backButton}>
-              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+            <Pressable onPress={onBackPress} hitSlop={8} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
                 <Path
                   d="M15 19L8 12L15 5"
-                  stroke={theme.colors.onBackground}
+                  stroke={theme.colors.onSurface}
                   strokeWidth={2}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -79,189 +92,224 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
               </Svg>
             </Pressable>
           )}
-          <View style={styles.headerTextContainer}>
-            <HeadlineMedium>Dashboard</HeadlineMedium>
+          <View style={styles.headerText}>
+            <HeadlineMedium>Analytics</HeadlineMedium>
             <BodySmall color={theme.colors.onSurfaceVariant}>
-              Insights into your gallery and processing status
+              Insights into your gallery
             </BodySmall>
           </View>
         </Animated.View>
 
+        {/* ── Hero storage card ── */}
+        <Animated.View entering={FadeInDown.delay(80).springify()}>
+          <GlassCard animated style={styles.heroCard}>
+            <Overline color={theme.colors.onSurfaceVariant}>Total Indexed Storage</Overline>
+            <TitleMedium color={theme.colors.primary} style={styles.heroValue}>
+              {formatBytes(stats.totalSizeBytes)}
+            </TitleMedium>
+            <BodySmall color={theme.colors.onSurfaceVariant}>
+              {stats.totalScreenshots.toLocaleString()} screenshots in library
+            </BodySmall>
+          </GlassCard>
+        </Animated.View>
 
-        <View style={styles.dashboardGrid}>
-          {/* Main Storage Card */}
-          <Animated.View entering={FadeInDown.delay(100).springify()}>
-            <GlassCard animated padding={20}>
-              <View style={styles.storageRow}>
-                <View style={styles.storageInfo}>
-                  <BodySmall color={theme.colors.onSurfaceVariant}>Total Indexed Storage</BodySmall>
-                  <HeadlineMedium style={{ color: theme.colors.primary, marginTop: 4 }}>
-                    {formatBytes(stats.totalSizeBytes)}
-                  </HeadlineMedium>
-                  <BodySmall color={theme.colors.onSurfaceVariant}>
-                    {stats.totalScreenshots.toLocaleString()} screenshots
-                  </BodySmall>
-                </View>
-              </View>
-            </GlassCard>
+        {/* ── Metric cards row ── */}
+        <View style={styles.metricsRow}>
+          <Animated.View entering={FadeInDown.delay(160).springify()} style={{ flex: 1 }}>
+            <SurfaceCard elevation={1} padding={14} style={styles.metricCard}>
+              <Overline color={theme.colors.onSurfaceVariant}>Duplicates</Overline>
+              <TitleMedium color={theme.colors.error} style={styles.metricValue}>
+                {formatBytes(stats.duplicateSizeBytes)}
+              </TitleMedium>
+              <BodySmall color={theme.colors.onSurfaceVariant}>
+                {stats.duplicateCount} items
+              </BodySmall>
+            </SurfaceCard>
           </Animated.View>
 
-          {/* Metric Cards Row */}
-          <View style={styles.row}>
-            {/* Duplicates */}
-            <Animated.View entering={FadeInDown.delay(200).springify()} style={styles.halfCard}>
-              <GlassCard padding={16} intensity="light">
-                <BodySmall color={theme.colors.onSurfaceVariant}>Duplicate Waste</BodySmall>
-                <TitleMedium style={{ color: theme.colors.error, marginVertical: 4 }}>
-                  {formatBytes(stats.duplicateSizeBytes)}
+          <Animated.View entering={FadeInDown.delay(220).springify()} style={{ flex: 1 }}>
+            <SurfaceCard elevation={1} padding={14} style={[styles.metricCard, styles.ocrCard]}>
+              <View style={styles.ocrText}>
+                <Overline color={theme.colors.onSurfaceVariant}>OCR Indexed</Overline>
+                <TitleMedium color={theme.colors.success} style={styles.metricValue}>
+                  {Math.round(ocrProgress * 100)}%
                 </TitleMedium>
                 <BodySmall color={theme.colors.onSurfaceVariant}>
-                  {stats.duplicateCount.toLocaleString()} items
+                  {stats.ocrProcessedCount}/{ocrTotal}
                 </BodySmall>
-              </GlassCard>
-            </Animated.View>
-
-            {/* OCR */}
-            <Animated.View entering={FadeInDown.delay(300).springify()} style={styles.halfCard}>
-              <GlassCard padding={16} intensity="light" style={styles.ocrCard}>
-                <View style={styles.ocrTextContainer}>
-                  <BodySmall color={theme.colors.onSurfaceVariant}>OCR Indexed</BodySmall>
-                  <TitleMedium style={{ color: theme.colors.success, marginVertical: 4 }}>
-                    {Math.round(ocrProgress * 100)}%
-                  </TitleMedium>
-                </View>
-                <ProgressRing
-                  progress={ocrProgress}
-                  size={44}
-                  strokeWidth={4}
-                  color={theme.colors.success}
-                  showPercentage={false}
-                />
-              </GlassCard>
-            </Animated.View>
-          </View>
-
-          {/* Category Breakdown */}
-          <Animated.View entering={FadeInDown.delay(400).springify()}>
-            <LabelLarge style={styles.sectionTitle} color={theme.colors.onSurface}>
-              Category Breakdown
-            </LabelLarge>
-            <GlassCard padding={20}>
-              {Object.keys(stats.categoryDistribution).length === 0 ? (
-                <EmptyState
-                  variant="no-results"
-                  title="No Data"
-                  description="No screenshots have been categorized yet."
-                />
-              ) : (
-                <View style={styles.categoryList}>
-                  {Object.entries(stats.categoryDistribution)
-                    .sort(([, a], [, b]) => b - a)
-                    .filter(([, count]) => count > 0)
-                    .map(([slug, count]) => {
-                      const config = CATEGORIES[slug as keyof typeof CATEGORIES] || CATEGORIES.uncategorized;
-                      const percentage = stats.totalScreenshots > 0
-                        ? (count / stats.totalScreenshots) * 100
-                        : 0;
-
-                      return (
-                        <View key={slug} style={styles.categoryRow}>
-                          <View style={styles.categoryInfo}>
-                            <View style={[styles.dot, { backgroundColor: config.color }]} />
-                            <LabelLarge color={theme.colors.onSurface}>{config.name}</LabelLarge>
-                          </View>
-                          <View style={styles.categoryStats}>
-                            <BodySmall color={theme.colors.onSurfaceVariant}>
-                              {count.toLocaleString()}
-                            </BodySmall>
-                            <BodySmall style={{ width: 40, textAlign: 'right' }} color={theme.colors.onSurfaceVariant}>
-                              {Math.round(percentage)}%
-                            </BodySmall>
-                          </View>
-                        </View>
-                      );
-                    })}
-                </View>
-              )}
-            </GlassCard>
+              </View>
+              <ProgressRing
+                progress={ocrProgress}
+                size={48}
+                strokeWidth={5}
+                color={theme.colors.success}
+                showPercentage={false}
+              />
+            </SurfaceCard>
           </Animated.View>
         </View>
+
+        {/* ── Categorization coverage ── */}
+        <Animated.View entering={FadeInDown.delay(260).springify()}>
+          <SurfaceCard elevation={1} padding={14}>
+            <View style={styles.coverageRow}>
+              <View style={styles.coverageText}>
+                <Overline color={theme.colors.onSurfaceVariant}>Categorized</Overline>
+                <TitleMedium style={styles.metricValue}>
+                  {Math.round(categorizedPercent * 100)}%
+                </TitleMedium>
+                <BodySmall color={theme.colors.onSurfaceVariant}>
+                  of library sorted
+                </BodySmall>
+              </View>
+              <ProgressRing
+                progress={categorizedPercent}
+                size={52}
+                strokeWidth={5}
+                color={theme.colors.secondary}
+                showPercentage={false}
+              />
+            </View>
+          </SurfaceCard>
+        </Animated.View>
+
+        {/* ── Category breakdown ── */}
+        <Animated.View entering={FadeInDown.delay(320).springify()}>
+          <Overline color={theme.colors.onSurfaceVariant} style={styles.sectionLabel}>
+            Category Breakdown
+          </Overline>
+          <SurfaceCard elevation={1} padding={14}>
+            {Object.keys(stats.categoryDistribution).length === 0 ? (
+              <EmptyState
+                variant="no-results"
+                title="No Data"
+                description="No screenshots have been categorized yet."
+              />
+            ) : (
+              <View style={styles.categoryList}>
+                {Object.entries(stats.categoryDistribution)
+                  .sort(([, a], [, b]) => b - a)
+                  .filter(([, count]) => count > 0)
+                  .map(([slug, count]) => {
+                    const config = CATEGORIES[slug as keyof typeof CATEGORIES] || CATEGORIES.uncategorized;
+                    const percentage = stats.totalScreenshots > 0
+                      ? (count / stats.totalScreenshots) * 100
+                      : 0;
+
+                    return (
+                      <View key={slug} style={styles.categoryRow}>
+                        <View style={[styles.catDot, { backgroundColor: config.color }]} />
+                        <LabelMedium color={theme.colors.onSurface} style={{ flex: 1 }}>
+                          {config.name}
+                        </LabelMedium>
+                        <BodySmall color={theme.colors.onSurfaceVariant}>
+                          {count.toLocaleString()}
+                        </BodySmall>
+                        <BodySmall
+                          color={theme.colors.onSurfaceVariant}
+                          style={styles.percentLabel}
+                        >
+                          {Math.round(percentage)}%
+                        </BodySmall>
+                      </View>
+                    );
+                  })}
+              </View>
+            )}
+          </SurfaceCard>
+        </Animated.View>
       </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1 },
+  loadingContainer: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
+    gap: 14,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 24,
-    gap: 12,
+    gap: 8,
+    marginBottom: 4,
   },
   backButton: {
-    padding: 4,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  headerTextContainer: {
+  headerText: {
     flex: 1,
     gap: 2,
   },
-  dashboardGrid: {
-    gap: 16,
+  heroCard: {
+    padding: 20,
+    gap: 6,
   },
-  row: {
+  heroValue: {
+    fontWeight: '700',
+    fontSize: 26,
+    lineHeight: 34,
+  },
+  metricsRow: {
     flexDirection: 'row',
-    gap: 16,
+    gap: 10,
   },
-  halfCard: {
-    flex: 1,
-  },
-  storageRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  storageInfo: {
-    flex: 1,
+  metricCard: {
+    gap: 4,
   },
   ocrCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
   },
-  ocrTextContainer: {
+  ocrText: {
     flex: 1,
+    gap: 4,
   },
-  sectionTitle: {
-    marginLeft: 4,
-    marginBottom: 12,
+  metricValue: {
+    fontWeight: '700',
+    marginVertical: 2,
+  },
+  coverageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  coverageText: {
+    flex: 1,
+    gap: 4,
+  },
+  sectionLabel: {
+    marginLeft: 2,
+    marginTop: 4,
+    marginBottom: -4,
   },
   categoryList: {
-    gap: 16,
+    gap: 14,
   },
   categoryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
   },
-  categoryInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  catDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  categoryStats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  percentLabel: {
+    width: 32,
+    textAlign: 'right',
   },
 });

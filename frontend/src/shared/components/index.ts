@@ -1,6 +1,7 @@
 // SnapSort AI — Shared Component Library
 export { Button } from './Button';
 export { GlassCard } from './GlassCard';
+export { SurfaceCard } from './SurfaceCard';
 export { SearchBar } from './SearchBar';
 export { ScreenshotThumbnail } from './ScreenshotThumbnail';
 export { CategoryChip } from './CategoryChip';
@@ -38,4 +39,6 @@ export {
   LabelLarge,
   LabelMedium,
   LabelSmall,
+  Overline,
+  Numeric,
 } from './Typography';

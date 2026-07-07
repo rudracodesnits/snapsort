@@ -5,6 +5,8 @@ export const screenshotsRouter = Router();
 const controller = new ScreenshotsController();
 
 screenshotsRouter.get('/', controller.getAll);
+screenshotsRouter.get('/count', controller.getCount);
+screenshotsRouter.get('/exists', controller.exists);
 screenshotsRouter.get('/:id', controller.getById);
 screenshotsRouter.post('/', controller.create);
 screenshotsRouter.put('/:id', controller.update);

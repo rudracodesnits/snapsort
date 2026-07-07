@@ -13,13 +13,18 @@ export class SearchController {
       const likeParam = `%${queryText}%`;
 
       const rows = await db.all(
-        `SELECT s.*, o.extracted_text as ocr_text
+        `SELECT s.*, o.extracted_text as ocr_text,
+         CASE 
+           WHEN s.filename LIKE ? THEN 2.0
+           WHEN o.extracted_text LIKE ? THEN 1.0
+           ELSE 0.5
+         END as score
          FROM screenshots s
          LEFT JOIN ocr_results o ON s.id = o.screenshot_id
          WHERE o.extracted_text LIKE ? OR s.filename LIKE ?
-         ORDER BY s.created_at DESC
+         ORDER BY score DESC, s.created_at DESC
          LIMIT 50`,
-        [likeParam, likeParam],
+        [likeParam, likeParam, likeParam, likeParam],
       );
 
       const results = rows.map((row) => ({
@@ -41,7 +46,7 @@ export class SearchController {
           thumbnailUri: row.thumbnail_uri,
           ocrText: row.ocr_text || null,
         },
-        relevanceScore: 1.0, // simplified ranking for local server
+        relevanceScore: row.score || 1.0,
         matchedText: row.ocr_text ? row.ocr_text.substring(0, 200) : null,
       }));
 

@@ -4,11 +4,11 @@
  */
 
 import { create } from 'zustand';
-import { getDatabase } from '@core/database';
-import { DuplicateGroup, ImageHash, Result } from '@core/types';
+import { DuplicateGroup, ImageHash, Result, Screenshot } from '@core/types';
 import { DUPLICATES } from '@core/constants';
 import { generateId, hammingDistance, success, failure } from '@core/utils';
 import NativeImage from 'react-native-image-resizer';
+import { apiClient } from '@core/api';
 
 // ─── Domain ─────────────────────────────────────────────────────────
 
@@ -143,201 +143,109 @@ export class SimilarityScorer {
   }
 }
 
-// ─── Duplicate DAO ──────────────────────────────────────────────────
-
-export class DuplicateDAO {
-  async saveHash(hash: ImageHash): Promise<void> {
-    const db = getDatabase();
-    db.execute(
-      `INSERT OR REPLACE INTO image_hashes
-        (screenshot_id, average_hash, difference_hash, hash_size)
-       VALUES (?, ?, ?, ?)`,
-      [hash.screenshotId, hash.averageHash, hash.differenceHash, hash.hashSize],
-    );
-  }
-
-  async getAllHashes(): Promise<ImageHash[]> {
-    const db = getDatabase();
-    const result = db.execute('SELECT * FROM image_hashes');
-
-    const hashes: ImageHash[] = [];
-    if (result.rows) {
-      for (let i = 0; i < result.rows.length; i++) {
-        const row = result.rows.item(i);
-        hashes.push({
-          screenshotId: row.screenshot_id,
-          averageHash: row.average_hash,
-          differenceHash: row.difference_hash,
-          hashSize: row.hash_size,
-        });
-      }
-    }
-    return hashes;
-  }
-
-  async getHashByScreenshotId(screenshotId: string): Promise<ImageHash | null> {
-    const db = getDatabase();
-    const result = db.execute(
-      'SELECT * FROM image_hashes WHERE screenshot_id = ?',
-      [screenshotId],
-    );
-
-    if (result.rows && result.rows.length > 0) {
-      const row = result.rows.item(0);
-      return {
-        screenshotId: row.screenshot_id,
-        averageHash: row.average_hash,
-        differenceHash: row.difference_hash,
-        hashSize: row.hash_size,
-      };
-    }
-    return null;
-  }
-
-  async saveDuplicateGroup(group: DuplicateGroup): Promise<void> {
-    const db = getDatabase();
-
-    db.execute(
-      `INSERT OR REPLACE INTO duplicate_groups
-        (id, representative_id, similarity_score, created_at)
-       VALUES (?, ?, ?, ?)`,
-      [group.id, group.representativeId, group.similarityScore, group.createdAt],
-    );
-
-    // Mark screenshots as duplicates
-    for (const screenshotId of group.screenshotIds) {
-      db.execute(
-        'UPDATE screenshots SET is_duplicate = 1, duplicate_group_id = ? WHERE id = ?',
-        [group.id, screenshotId],
-      );
-    }
-  }
-
-  async getDuplicateGroups(): Promise<DuplicateGroup[]> {
-    const db = getDatabase();
-    const groupResult = db.execute(
-      'SELECT * FROM duplicate_groups ORDER BY created_at DESC',
-    );
-
-    const groups: DuplicateGroup[] = [];
-    if (groupResult.rows) {
-      for (let i = 0; i < groupResult.rows.length; i++) {
-        const row = groupResult.rows.item(i);
-
-        // Get screenshot IDs in this group
-        const memberResult = db.execute(
-          'SELECT id FROM screenshots WHERE duplicate_group_id = ?',
-          [row.id],
-        );
-
-        const screenshotIds: string[] = [];
-        if (memberResult.rows) {
-          for (let j = 0; j < memberResult.rows.length; j++) {
-            screenshotIds.push(memberResult.rows.item(j).id);
-          }
-        }
-
-        groups.push({
-          id: row.id,
-          representativeId: row.representative_id,
-          similarityScore: row.similarity_score,
-          screenshotIds,
-          createdAt: row.created_at,
-        });
-      }
-    }
-    return groups;
-  }
-
-  async deleteDuplicateGroup(groupId: string): Promise<void> {
-    const db = getDatabase();
-    db.execute(
-      'UPDATE screenshots SET is_duplicate = 0, duplicate_group_id = NULL WHERE duplicate_group_id = ?',
-      [groupId],
-    );
-    db.execute('DELETE FROM duplicate_groups WHERE id = ?', [groupId]);
-  }
-}
-
 // ─── Duplicate Repository ───────────────────────────────────────────
 
 export class DuplicateRepositoryImpl implements IDuplicateRepository {
   private hasher: PerceptualHasher;
   private scorer: SimilarityScorer;
-  private dao: DuplicateDAO;
 
   constructor() {
     this.hasher = new PerceptualHasher();
     this.scorer = new SimilarityScorer();
-    this.dao = new DuplicateDAO();
   }
 
   async scanForDuplicates(): Promise<Result<DuplicateGroup[]>> {
     try {
-      const db = getDatabase();
-
-      // Get screenshots that don't have hashes yet
-      const unhashed = db.execute(
-        `SELECT s.id, s.uri FROM screenshots s
-         LEFT JOIN image_hashes h ON s.id = h.screenshot_id
-         WHERE h.screenshot_id IS NULL
-         LIMIT 500`,
-      );
+      // Get all screenshots from the backend
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      const allScreenshots = response.data || [];
 
       // Compute hashes for unprocessed screenshots
-      if (unhashed.rows) {
-        for (let i = 0; i < unhashed.rows.length; i++) {
-          const row = unhashed.rows.item(i);
-          const hashResult = await this.hasher.computeHash(row.uri);
-
+      for (const s of allScreenshots) {
+        if (!s.hash) {
+          const hashResult = await this.hasher.computeHash(s.uri);
           if (hashResult.success) {
-            const hash: ImageHash = {
-              ...hashResult.data,
-              screenshotId: row.id,
+            const hashData = {
+              averageHash: hashResult.data.averageHash,
+              differenceHash: hashResult.data.differenceHash,
+              hashSize: hashResult.data.hashSize,
             };
-            await this.dao.saveHash(hash);
+            const serializedHash = JSON.stringify(hashData);
+            s.hash = serializedHash;
+            // Update on the backend
+            await apiClient.put(`/screenshots/${s.id}`, { hash: serializedHash });
           }
         }
       }
 
-      // Compare all hashes to find duplicates
-      const allHashes = await this.dao.getAllHashes();
+      // Parse all hashes to compare
+      const hashesWithId: { screenshotId: string; hash: ImageHash }[] = [];
+      for (const s of allScreenshots) {
+        if (s.hash) {
+          try {
+            const parsed = JSON.parse(s.hash);
+            hashesWithId.push({
+              screenshotId: s.id,
+              hash: {
+                screenshotId: s.id,
+                averageHash: parsed.averageHash,
+                differenceHash: parsed.differenceHash,
+                hashSize: parsed.hashSize || DUPLICATES.HASH_SIZE,
+              },
+            });
+          } catch (e) {
+            // Ignore malformed hashes
+          }
+        }
+      }
+
+      // Compare all hashes to find duplicates in-memory
       const duplicateGroups: DuplicateGroup[] = [];
       const processed = new Set<string>();
 
-      for (let i = 0; i < allHashes.length; i++) {
-        if (processed.has(allHashes[i].screenshotId)) continue;
+      for (let i = 0; i < hashesWithId.length; i++) {
+        const itemI = hashesWithId[i];
+        if (processed.has(itemI.screenshotId)) continue;
 
-        const group: string[] = [allHashes[i].screenshotId];
+        const groupIds: string[] = [itemI.screenshotId];
         let maxSimilarity = 0;
 
-        for (let j = i + 1; j < allHashes.length; j++) {
-          if (processed.has(allHashes[j].screenshotId)) continue;
+        for (let j = i + 1; j < hashesWithId.length; j++) {
+          const itemJ = hashesWithId[j];
+          if (processed.has(itemJ.screenshotId)) continue;
 
           const similarity = this.scorer.computeSimilarity(
-            allHashes[i],
-            allHashes[j],
+            itemI.hash,
+            itemJ.hash,
           );
 
           if (similarity >= DUPLICATES.SIMILARITY_THRESHOLD) {
-            group.push(allHashes[j].screenshotId);
+            groupIds.push(itemJ.screenshotId);
             maxSimilarity = Math.max(maxSimilarity, similarity);
-            processed.add(allHashes[j].screenshotId);
+            processed.add(itemJ.screenshotId);
           }
         }
 
-        if (group.length > 1) {
+        if (groupIds.length > 1) {
+          const groupId = generateId();
           const duplicateGroup: DuplicateGroup = {
-            id: generateId(),
-            representativeId: group[0],
-            similarityScore: maxSimilarity,
-            screenshotIds: group,
+            id: groupId,
+            representativeId: groupIds[0],
+            similarityScore: maxSimilarity || 0.95,
+            screenshotIds: groupIds,
             createdAt: Date.now(),
           };
 
-          await this.dao.saveDuplicateGroup(duplicateGroup);
+          // Mark screenshots as duplicate members on the backend
+          for (const screenshotId of groupIds) {
+            await apiClient.put(`/screenshots/${screenshotId}`, {
+              isDuplicate: true,
+              duplicateGroupId: groupId,
+            });
+          }
+
           duplicateGroups.push(duplicateGroup);
-          processed.add(allHashes[i].screenshotId);
+          processed.add(itemI.screenshotId);
         }
       }
 
@@ -349,8 +257,65 @@ export class DuplicateRepositoryImpl implements IDuplicateRepository {
 
   async getDuplicateGroups(): Promise<Result<DuplicateGroup[]>> {
     try {
-      const groups = await this.dao.getDuplicateGroups();
-      return success(groups);
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      const allScreenshots = response.data || [];
+
+      // Group screenshots by duplicateGroupId
+      const groupsMap = new Map<string, Screenshot[]>();
+      for (const s of allScreenshots) {
+        if (s.isDuplicate && s.duplicateGroupId) {
+          if (!groupsMap.has(s.duplicateGroupId)) {
+            groupsMap.set(s.duplicateGroupId, []);
+          }
+          groupsMap.get(s.duplicateGroupId)!.push(s);
+        }
+      }
+
+      const duplicateGroups: DuplicateGroup[] = [];
+      for (const [groupId, members] of groupsMap.entries()) {
+        if (members.length < 2) continue;
+
+        // Sort members to pick representative (largest first)
+        const sortedMembers = [...members].sort((a, b) => b.sizeBytes - a.sizeBytes);
+        const representativeId = sortedMembers[0].id;
+
+        let similarityScore = 0.95;
+        if (sortedMembers[0].hash && sortedMembers[1].hash) {
+          try {
+            const parsed1 = JSON.parse(sortedMembers[0].hash);
+            const parsed2 = JSON.parse(sortedMembers[1].hash);
+            const hash1 = {
+              screenshotId: sortedMembers[0].id,
+              averageHash: parsed1.averageHash,
+              differenceHash: parsed1.differenceHash,
+              hashSize: parsed1.hashSize || 8,
+            };
+            const hash2 = {
+              screenshotId: sortedMembers[1].id,
+              averageHash: parsed2.averageHash,
+              differenceHash: parsed2.differenceHash,
+              hashSize: parsed2.hashSize || 8,
+            };
+            similarityScore = this.scorer.computeSimilarity(hash1, hash2);
+          } catch (e) {
+            // eslint-disable-next-line no-console
+            console.debug('Failed to parse hash for duplicate check:', e);
+          }
+        }
+
+        duplicateGroups.push({
+          id: groupId,
+          representativeId,
+          similarityScore,
+          screenshotIds: sortedMembers.map((m) => m.id),
+          createdAt: Math.min(...sortedMembers.map((m) => m.createdAt)),
+        });
+      }
+
+      // Sort groups by createdAt descending
+      duplicateGroups.sort((a, b) => b.createdAt - a.createdAt);
+
+      return success(duplicateGroups);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get groups'));
     }
@@ -358,9 +323,12 @@ export class DuplicateRepositoryImpl implements IDuplicateRepository {
 
   async getDuplicateGroupById(id: string): Promise<Result<DuplicateGroup | null>> {
     try {
-      const groups = await this.dao.getDuplicateGroups();
-      const group = groups.find((g) => g.id === id) ?? null;
-      return success(group);
+      const groupsRes = await this.getDuplicateGroups();
+      if (groupsRes.success) {
+        const group = groupsRes.data.find((g) => g.id === id) ?? null;
+        return success(group);
+      }
+      return failure(new Error('Failed to load duplicate groups'));
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get group'));
     }
@@ -368,38 +336,49 @@ export class DuplicateRepositoryImpl implements IDuplicateRepository {
 
   async resolveDuplicateGroup(groupId: string, keepId: string): Promise<Result<number>> {
     try {
-      const db = getDatabase();
+      // Get all screenshots in the group
+      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
+      const allScreenshots = response.data || [];
+      const groupScreenshots = allScreenshots.filter((s) => s.duplicateGroupId === groupId);
 
-      // Get all screenshots in the group except the one to keep
-      const result = db.execute(
-        'SELECT id FROM screenshots WHERE duplicate_group_id = ? AND id != ?',
-        [groupId, keepId],
-      );
-
-      const deleteIds: string[] = [];
-      if (result.rows) {
-        for (let i = 0; i < result.rows.length; i++) {
-          deleteIds.push(result.rows.item(i).id);
+      let deletedCount = 0;
+      for (const s of groupScreenshots) {
+        if (s.id !== keepId) {
+          // Delete duplicate screenshot from backend
+          await apiClient.delete(`/screenshots/${s.id}`);
+          deletedCount++;
+        } else {
+          // Update the screenshot we keep: it is no longer duplicate
+          await apiClient.put(`/screenshots/${s.id}`, {
+            isDuplicate: false,
+            duplicateGroupId: null,
+          });
         }
       }
 
-      // Delete duplicate screenshots
-      if (deleteIds.length > 0) {
-        const placeholders = deleteIds.map(() => '?').join(',');
-        db.execute(`DELETE FROM screenshots WHERE id IN (${placeholders})`, deleteIds);
-      }
-
-      // Remove the duplicate group
-      await this.dao.deleteDuplicateGroup(groupId);
-
-      return success(deleteIds.length);
+      return success(deletedCount);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to resolve duplicates'));
     }
   }
 
   async getHashForScreenshot(screenshotId: string): Promise<ImageHash | null> {
-    return this.dao.getHashByScreenshotId(screenshotId);
+    try {
+      const res = await apiClient.get<{ success: boolean; data: Screenshot }>(`/screenshots/${screenshotId}`);
+      const s = res.data;
+      if (s && s.hash) {
+        const parsed = JSON.parse(s.hash);
+        return {
+          screenshotId: s.id,
+          averageHash: parsed.averageHash,
+          differenceHash: parsed.differenceHash,
+          hashSize: parsed.hashSize || 8,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 }
 

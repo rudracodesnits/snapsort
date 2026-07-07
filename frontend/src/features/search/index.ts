@@ -4,8 +4,8 @@
  */
 
 import { create } from 'zustand';
-import { getDatabase } from '@core/database';
-import { Screenshot, SearchResult, SearchQuery, Result, CategorySlug } from '@core/types';
+import { apiClient } from '@core/api';
+import { SearchResult, SearchQuery, Result, CategorySlug } from '@core/types';
 import { SEARCH, CATEGORIES } from '@core/constants';
 import { success, failure } from '@core/utils';
 import { SearchHistoryStorage } from '@core/storage';
@@ -73,144 +73,19 @@ export class SearchEngine {
    * Execute a search against the FTS5 index and category data
    */
   async search(query: SearchQuery): Promise<SearchResult[]> {
-    const db = getDatabase();
-    const results: SearchResult[] = [];
+    try {
+      const response = await apiClient.get<{ success: boolean; data: SearchResult[] }>('/search', { q: query.text });
+      const results = response.data || [];
 
-    const { textQuery, categoryFilter: parsedCategory } = this.parseQuery(query.text);
-    const effectiveCategory = query.categoryFilter ?? parsedCategory;
-
-    if (textQuery.length < SEARCH.MIN_QUERY_LENGTH && !effectiveCategory) {
+      return results.map((r) => ({
+        ...r,
+        matchedCategory: query.categoryFilter ?? r.matchedCategory ?? null,
+        highlightRanges: this.getHighlightRanges(r.screenshot.ocrText || '', query.text),
+      }));
+    } catch (error) {
+      console.error('[SearchEngine] Search failed:', error);
       return [];
     }
-
-    // Full-text search on OCR text
-    if (textQuery.length >= SEARCH.MIN_QUERY_LENGTH) {
-      // Use FTS5 match with prefix search
-      const ftsQuery = textQuery
-        .split(/\s+/)
-        .map((word) => `${word}*`)
-        .join(' ');
-
-      const ftsResult = db.execute(
-        `SELECT screenshot_id, extracted_text, rank
-         FROM ocr_fts
-         WHERE ocr_fts MATCH ?
-         ORDER BY rank
-         LIMIT ?`,
-        [ftsQuery, query.limit],
-      );
-
-      const ftsScreenshotIds = new Set<string>();
-      const ftsData: Record<string, { text: string; rank: number }> = {};
-
-      if (ftsResult.rows) {
-        for (let i = 0; i < ftsResult.rows.length; i++) {
-          const row = ftsResult.rows.item(i);
-          ftsScreenshotIds.add(row.screenshot_id);
-          ftsData[row.screenshot_id] = {
-            text: row.extracted_text,
-            rank: Math.abs(row.rank),
-          };
-        }
-      }
-
-      if (ftsScreenshotIds.size > 0) {
-        const ids = Array.from(ftsScreenshotIds);
-        const placeholders = ids.map(() => '?').join(',');
-        let sql = `SELECT s.*, o.extracted_text as ocr_text
-                    FROM screenshots s
-                    LEFT JOIN ocr_results o ON s.id = o.screenshot_id
-                    WHERE s.id IN (${placeholders})`;
-
-        const queryParams: unknown[] = [...ids];
-
-        // Apply category filter
-        if (effectiveCategory) {
-          const catDb = db.execute(
-            'SELECT id FROM categories WHERE slug = ?',
-            [effectiveCategory],
-          );
-          if (catDb.rows && catDb.rows.length > 0) {
-            sql += ' AND s.category_id = ?';
-            queryParams.push(catDb.rows.item(0).id);
-          }
-        }
-
-        // Apply date range
-        if (query.dateRange) {
-          sql += ' AND s.created_at >= ? AND s.created_at <= ?';
-          queryParams.push(query.dateRange.start, query.dateRange.end);
-        }
-
-        // Apply favorite filter
-        if (query.isFavorite !== null) {
-          sql += ' AND s.is_favorite = ?';
-          queryParams.push(query.isFavorite ? 1 : 0);
-        }
-
-        sql += ` ORDER BY ${query.sortBy === 'relevance' ? '1' : `s.${query.sortBy}`} ${query.sortOrder}`;
-        sql += ` LIMIT ? OFFSET ?`;
-        queryParams.push(query.limit, query.offset);
-
-        const dataResult = db.execute(sql, queryParams);
-
-        if (dataResult.rows) {
-          for (let i = 0; i < dataResult.rows.length; i++) {
-            const row = dataResult.rows.item(i);
-            const screenshot = this.mapRow(row);
-            const fts = ftsData[screenshot.id];
-
-            results.push({
-              screenshot,
-              relevanceScore: fts ? 1 / (1 + fts.rank) : 0.5,
-              matchedText: fts?.text?.substring(0, 200) ?? null,
-              matchedCategory: effectiveCategory,
-              highlightRanges: this.getHighlightRanges(
-                fts?.text ?? '',
-                textQuery,
-              ),
-            });
-          }
-        }
-      }
-    } else if (effectiveCategory) {
-      // Category-only search
-      const catDb = db.execute(
-        'SELECT id FROM categories WHERE slug = ?',
-        [effectiveCategory],
-      );
-
-      if (catDb.rows && catDb.rows.length > 0) {
-        const categoryId = catDb.rows.item(0).id;
-        const dataResult = db.execute(
-          `SELECT s.*, o.extracted_text as ocr_text
-           FROM screenshots s
-           LEFT JOIN ocr_results o ON s.id = o.screenshot_id
-           WHERE s.category_id = ?
-           ORDER BY s.created_at DESC
-           LIMIT ? OFFSET ?`,
-          [categoryId, query.limit, query.offset],
-        );
-
-        if (dataResult.rows) {
-          for (let i = 0; i < dataResult.rows.length; i++) {
-            const row = dataResult.rows.item(i);
-            results.push({
-              screenshot: this.mapRow(row),
-              relevanceScore: 1,
-              matchedText: null,
-              matchedCategory: effectiveCategory,
-              highlightRanges: [],
-            });
-          }
-        }
-      }
-    }
-
-    // Sort by relevance
-    results.sort((a, b) => b.relevanceScore - a.relevanceScore);
-
-    return results;
   }
 
   /**
@@ -236,27 +111,6 @@ export class SearchEngine {
     suggestions.push(...smartPrefixes);
 
     return suggestions.slice(0, SEARCH.MAX_SUGGESTIONS);
-  }
-
-  private mapRow(row: Record<string, unknown>): Screenshot {
-    return {
-      id: row.id as string,
-      uri: row.uri as string,
-      filename: row.filename as string,
-      width: row.width as number,
-      height: row.height as number,
-      sizeBytes: row.size_bytes as number,
-      createdAt: row.created_at as number,
-      modifiedAt: row.modified_at as number,
-      hash: (row.hash as string) ?? null,
-      categoryId: (row.category_id as string) ?? null,
-      isFavorite: Boolean(row.is_favorite),
-      isArchived: Boolean(row.is_archived),
-      isDuplicate: Boolean(row.is_duplicate),
-      duplicateGroupId: (row.duplicate_group_id as string) ?? null,
-      ocrText: (row.ocr_text as string) ?? null,
-      thumbnailUri: (row.thumbnail_uri as string) ?? null,
-    };
   }
 
   private getHighlightRanges(

@@ -1,6 +1,6 @@
 /**
  * SnapSort AI — Button Component
- * Material Design 3 button variants with haptic feedback and animations
+ * Refined button with proper touch targets, variants, and haptic animations
  */
 
 import React, { useCallback } from 'react';
@@ -18,12 +18,13 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useTheme } from '@core/theme';
-import { ANIMATION } from '@core/constants';
 import { LabelLarge } from './Typography';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-type ButtonVariant = 'filled' | 'tonal' | 'outlined' | 'text' | 'elevated';
+const SPRING = { damping: 18, stiffness: 280 };
+
+type ButtonVariant = 'filled' | 'tonal' | 'outlined' | 'text' | 'elevated' | 'destructive';
 type ButtonSize = 'small' | 'medium' | 'large';
 
 interface ButtonProps {
@@ -55,58 +56,58 @@ export const Button: React.FC<ButtonProps> = ({
 }) => {
   const theme = useTheme();
   const scale = useSharedValue(1);
-  const opacity = useSharedValue(1);
 
   const handlePressIn = useCallback(() => {
-    scale.value = withSpring(0.96, ANIMATION.SPRING_CONFIG);
-    opacity.value = withSpring(0.88, ANIMATION.SPRING_CONFIG);
-  }, [scale, opacity]);
+    scale.value = withSpring(0.95, SPRING);
+  }, [scale]);
 
   const handlePressOut = useCallback(() => {
-    scale.value = withSpring(1, ANIMATION.SPRING_CONFIG);
-    opacity.value = withSpring(1, ANIMATION.SPRING_CONFIG);
-  }, [scale, opacity]);
+    scale.value = withSpring(1, SPRING);
+  }, [scale]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
-    opacity: opacity.value,
   }));
+
+  // Minimum touch target — 44px
+  const sizeConfig = {
+    small: { height: 36, paddingH: 16, radius: 10 },
+    medium: { height: 44, paddingH: 20, radius: 12 },
+    large: { height: 52, paddingH: 28, radius: 14 },
+  }[size];
 
   const getContainerStyle = (): ViewStyle => {
     const base: ViewStyle = {
-      borderRadius: size === 'small' ? 16 : size === 'large' ? 24 : 20,
-      paddingHorizontal: size === 'small' ? 16 : size === 'large' ? 32 : 24,
-      paddingVertical: size === 'small' ? 8 : size === 'large' ? 16 : 12,
+      height: sizeConfig.height,
+      borderRadius: sizeConfig.radius,
+      paddingHorizontal: sizeConfig.paddingH,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
       ...(fullWidth && { width: '100%' }),
+      opacity: disabled ? 0.46 : 1,
     };
 
     switch (variant) {
       case 'filled':
         return {
           ...base,
-          backgroundColor: disabled
-            ? theme.colors.onSurfaceDisabled
-            : theme.colors.primary,
+          backgroundColor: disabled ? theme.colors.onSurfaceDisabled : theme.colors.primary,
         };
       case 'tonal':
         return {
           ...base,
           backgroundColor: disabled
-            ? theme.colors.onSurfaceDisabled
+            ? theme.colors.surfaceVariant
             : theme.colors.primaryContainer,
         };
       case 'outlined':
         return {
           ...base,
           backgroundColor: 'transparent',
-          borderWidth: 1,
-          borderColor: disabled
-            ? theme.colors.onSurfaceDisabled
-            : theme.colors.outline,
+          borderWidth: 1.5,
+          borderColor: disabled ? theme.colors.outlineVariant : theme.colors.outline,
         };
       case 'text':
         return {
@@ -117,7 +118,14 @@ export const Button: React.FC<ButtonProps> = ({
         return {
           ...base,
           backgroundColor: theme.colors.surfaceElevated,
-          ...theme.shadows.md,
+          ...theme.shadows.sm,
+        };
+      case 'destructive':
+        return {
+          ...base,
+          backgroundColor: disabled ? theme.colors.surfaceVariant : `${theme.colors.error}14`,
+          borderWidth: 1,
+          borderColor: disabled ? theme.colors.outlineVariant : `${theme.colors.error}40`,
         };
       default:
         return base;
@@ -136,6 +144,8 @@ export const Button: React.FC<ButtonProps> = ({
       case 'text':
       case 'elevated':
         return theme.colors.primary;
+      case 'destructive':
+        return theme.colors.error;
       default:
         return theme.colors.onSurface;
     }
@@ -150,6 +160,8 @@ export const Button: React.FC<ButtonProps> = ({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       style={[getContainerStyle(), animatedStyle, style]}
     >
       {loading ? (
@@ -159,7 +171,9 @@ export const Button: React.FC<ButtonProps> = ({
           {icon && iconPosition === 'left' && (
             <View style={styles.iconContainer}>{icon}</View>
           )}
-          <LabelLarge color={textColor}>{title}</LabelLarge>
+          <LabelLarge color={textColor} style={styles.label}>
+            {title}
+          </LabelLarge>
           {icon && iconPosition === 'right' && (
             <View style={styles.iconContainer}>{icon}</View>
           )}
@@ -175,5 +189,8 @@ const styles = StyleSheet.create({
     height: 20,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  label: {
+    fontWeight: '600',
   },
 });

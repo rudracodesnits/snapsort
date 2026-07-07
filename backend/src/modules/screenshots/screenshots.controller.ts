@@ -6,14 +6,49 @@ const service = new ScreenshotsService();
 export class ScreenshotsController {
   async getAll(req: Request, res: Response, next: NextFunction) {
     try {
+      const page = req.query.page ? parseInt(req.query.page as string, 10) : undefined;
+      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+      const offset = (page !== undefined && limit !== undefined) ? (page - 1) * limit : undefined;
+
+      const filters = {
+        categoryId: req.query.categoryId as string,
+        isFavorite: req.query.isFavorite === 'true' ? true : req.query.isFavorite === 'false' ? false : undefined,
+        isArchived: req.query.isArchived === 'true' ? true : req.query.isArchived === 'false' ? false : undefined,
+        isDuplicate: req.query.isDuplicate === 'true' ? true : req.query.isDuplicate === 'false' ? false : undefined,
+        limit,
+        offset,
+      };
+      const screenshots = await service.getAll(filters);
+      const total = await service.getCount(filters);
+      res.json({ success: true, data: screenshots, meta: { total } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async exists(req: Request, res: Response, next: NextFunction) {
+    try {
+      const uri = req.query.uri as string;
+      if (!uri) {
+        return res.status(400).json({ success: false, error: 'URI is required' });
+      }
+      const exists = await service.existsByUri(uri);
+      res.json({ success: true, data: { exists } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getCount(req: Request, res: Response, next: NextFunction) {
+    try {
       const filters = {
         categoryId: req.query.categoryId as string,
         isFavorite: req.query.isFavorite === 'true' ? true : req.query.isFavorite === 'false' ? false : undefined,
         isArchived: req.query.isArchived === 'true' ? true : req.query.isArchived === 'false' ? false : undefined,
         isDuplicate: req.query.isDuplicate === 'true' ? true : req.query.isDuplicate === 'false' ? false : undefined,
       };
-      const screenshots = await service.getAll(filters);
-      res.json({ success: true, data: screenshots });
+      const count = await service.getCount(filters);
+      res.json({ success: true, data: { count } });
     } catch (error) {
       next(error);
     }

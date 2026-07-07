@@ -16,6 +16,7 @@ export interface ScreenshotData {
   isDuplicate?: boolean;
   duplicateGroupId?: string | null;
   thumbnailUri?: string | null;
+  ocrText?: string | null;
 }
 
 export class ScreenshotsService {
@@ -24,26 +25,32 @@ export class ScreenshotsService {
     isFavorite?: boolean;
     isArchived?: boolean;
     isDuplicate?: boolean;
+    limit?: number;
+    offset?: number;
   }) {
     const db = getDb();
-    let query = 'SELECT * FROM screenshots';
+    let query = `
+      SELECT s.*, o.extracted_text as ocr_text
+      FROM screenshots s
+      LEFT JOIN ocr_results o ON s.id = o.screenshot_id
+    `;
     const conditions: string[] = [];
     const params: any[] = [];
 
     if (filters?.categoryId) {
-      conditions.push('category_id = ?');
+      conditions.push('s.category_id = ?');
       params.push(filters.categoryId);
     }
     if (filters?.isFavorite !== undefined) {
-      conditions.push('is_favorite = ?');
+      conditions.push('s.is_favorite = ?');
       params.push(filters.isFavorite ? 1 : 0);
     }
     if (filters?.isArchived !== undefined) {
-      conditions.push('is_archived = ?');
+      conditions.push('s.is_archived = ?');
       params.push(filters.isArchived ? 1 : 0);
     }
     if (filters?.isDuplicate !== undefined) {
-      conditions.push('is_duplicate = ?');
+      conditions.push('s.is_duplicate = ?');
       params.push(filters.isDuplicate ? 1 : 0);
     }
 
@@ -51,10 +58,61 @@ export class ScreenshotsService {
       query += ` WHERE ${conditions.join(' AND ')}`;
     }
 
-    query += ' ORDER BY created_at DESC';
+    query += ' ORDER BY s.created_at DESC';
+
+    if (filters?.limit) {
+      query += ' LIMIT ?';
+      params.push(filters.limit);
+      if (filters?.offset !== undefined) {
+        query += ' OFFSET ?';
+        params.push(filters.offset);
+      }
+    }
 
     const rows = await db.all(query, params);
     return rows.map(this.mapRow);
+  }
+
+  async getCount(filters?: {
+    categoryId?: string;
+    isFavorite?: boolean;
+    isArchived?: boolean;
+    isDuplicate?: boolean;
+  }): Promise<number> {
+    const db = getDb();
+    let query = 'SELECT COUNT(*) as count FROM screenshots s';
+    const conditions: string[] = [];
+    const params: any[] = [];
+
+    if (filters?.categoryId) {
+      conditions.push('s.category_id = ?');
+      params.push(filters.categoryId);
+    }
+    if (filters?.isFavorite !== undefined) {
+      conditions.push('s.is_favorite = ?');
+      params.push(filters.isFavorite ? 1 : 0);
+    }
+    if (filters?.isArchived !== undefined) {
+      conditions.push('s.is_archived = ?');
+      params.push(filters.isArchived ? 1 : 0);
+    }
+    if (filters?.isDuplicate !== undefined) {
+      conditions.push('s.is_duplicate = ?');
+      params.push(filters.isDuplicate ? 1 : 0);
+    }
+
+    if (conditions.length > 0) {
+      query += ` WHERE ${conditions.join(' AND ')}`;
+    }
+
+    const result = await db.get(query, params);
+    return result?.count || 0;
+  }
+
+  async existsByUri(uri: string): Promise<boolean> {
+    const db = getDb();
+    const row = await db.get('SELECT id FROM screenshots WHERE uri = ? LIMIT 1', [uri]);
+    return !!row;
   }
 
   async getById(id: string) {
@@ -93,9 +151,16 @@ export class ScreenshotsService {
         data.isArchived ? 1 : 0,
         data.isDuplicate ? 1 : 0,
         data.duplicateGroupId || null,
-        data.thumbnailUri || null,
       ],
     );
+    if (data.ocrText) {
+      await db.run(
+        `INSERT OR REPLACE INTO ocr_results (
+          id, screenshot_id, extracted_text, processed_at
+        ) VALUES (?, ?, ?, ?)`,
+        [data.id + '_ocr', data.id, data.ocrText, Date.now()]
+      );
+    }
     return this.getById(data.id);
   }
 
@@ -127,10 +192,25 @@ export class ScreenshotsService {
       }
     }
 
-    if (sets.length === 0) return this.getById(id);
+    if (sets.length > 0) {
+      params.push(id);
+      await db.run(`UPDATE screenshots SET ${sets.join(', ')} WHERE id = ?`, params);
+    }
 
-    params.push(id);
-    await db.run(`UPDATE screenshots SET ${sets.join(', ')} WHERE id = ?`, params);
+    if ('ocrText' in updates) {
+      const ocrText = updates.ocrText;
+      if (ocrText) {
+        await db.run(
+          `INSERT OR REPLACE INTO ocr_results (
+            id, screenshot_id, extracted_text, processed_at
+          ) VALUES (?, ?, ?, ?)`,
+          [id + '_ocr', id, ocrText, Date.now()]
+        );
+      } else {
+        await db.run('DELETE FROM ocr_results WHERE screenshot_id = ?', [id]);
+      }
+    }
+
     return this.getById(id);
   }
 

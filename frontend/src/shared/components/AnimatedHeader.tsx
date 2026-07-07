@@ -1,10 +1,10 @@
 /**
  * SnapSort AI — AnimatedHeader Component
- * Collapsible header with parallax effect
+ * Collapsible header with smooth transitions between expanded and collapsed states
  */
 
 import React, { ReactNode } from 'react';
-import { View, StyleSheet, ViewStyle } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   interpolate,
@@ -13,7 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@core/theme';
-import { HeadlineMedium, BodySmall } from './Typography';
+import { HeadlineMedium, TitleMedium, BodySmall } from './Typography';
 
 interface AnimatedHeaderProps {
   scrollY: SharedValue<number>;
@@ -23,7 +23,6 @@ interface AnimatedHeaderProps {
   leftAction?: ReactNode;
   expandedHeight?: number;
   collapsedHeight?: number;
-  style?: ViewStyle;
 }
 
 export const AnimatedHeader: React.FC<AnimatedHeaderProps> = ({
@@ -32,9 +31,8 @@ export const AnimatedHeader: React.FC<AnimatedHeaderProps> = ({
   subtitle,
   rightAction,
   leftAction,
-  expandedHeight = 140,
-  collapsedHeight = 56,
-  style,
+  expandedHeight = 120,
+  collapsedHeight = 52,
 }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -49,51 +47,46 @@ export const AnimatedHeader: React.FC<AnimatedHeaderProps> = ({
       [totalExpandedHeight, totalCollapsedHeight],
       Extrapolation.CLAMP,
     );
-
     return { height };
   });
 
-  const titleExpandedStyle = useAnimatedStyle(() => {
+  const backgroundStyle = useAnimatedStyle(() => {
+    const borderOpacity = interpolate(
+      scrollY.value,
+      [scrollRange - 8, scrollRange],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+    return {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: `rgba(${theme.isDark ? '255,255,255' : '0,0,0'}, ${borderOpacity * 0.12})`,
+    };
+  });
+
+  const expandedStyle = useAnimatedStyle(() => {
     const opacity = interpolate(
       scrollY.value,
-      [0, scrollRange * 0.6],
+      [0, scrollRange * 0.55],
       [1, 0],
       Extrapolation.CLAMP,
     );
-
     const translateY = interpolate(
       scrollY.value,
       [0, scrollRange],
-      [0, -20],
+      [0, -12],
       Extrapolation.CLAMP,
     );
-
     return { opacity, transform: [{ translateY }] };
   });
 
-  const titleCollapsedStyle = useAnimatedStyle(() => {
+  const collapsedStyle = useAnimatedStyle(() => {
     const opacity = interpolate(
       scrollY.value,
-      [scrollRange * 0.6, scrollRange],
+      [scrollRange * 0.55, scrollRange],
       [0, 1],
       Extrapolation.CLAMP,
     );
-
     return { opacity };
-  });
-
-  const borderStyle = useAnimatedStyle(() => {
-    const borderOpacity = interpolate(
-      scrollY.value,
-      [scrollRange - 10, scrollRange],
-      [0, 1],
-      Extrapolation.CLAMP,
-    );
-
-    return {
-      borderBottomWidth: 1,
-      borderBottomColor: `rgba(${theme.isDark ? '255,255,255' : '0,0,0'}, ${borderOpacity * 0.1})`,
-    };
   });
 
   return (
@@ -105,15 +98,14 @@ export const AnimatedHeader: React.FC<AnimatedHeaderProps> = ({
           paddingTop: insets.top,
         },
         containerStyle,
-        borderStyle,
-        style,
+        backgroundStyle,
       ]}
     >
-      {/* Expanded title */}
-      <Animated.View style={[styles.expandedContent, titleExpandedStyle]}>
-        <View style={styles.titleRow}>
-          {leftAction && <View style={styles.leftAction}>{leftAction}</View>}
-          <View style={styles.titleContainer}>
+      {/* Expanded state */}
+      <Animated.View style={[styles.expandedContent, expandedStyle]}>
+        <View style={styles.row}>
+          {leftAction && <View style={styles.leftSlot}>{leftAction}</View>}
+          <View style={styles.titleBlock}>
             <HeadlineMedium>{title}</HeadlineMedium>
             {subtitle && (
               <BodySmall color={theme.colors.onSurfaceVariant}>
@@ -121,17 +113,15 @@ export const AnimatedHeader: React.FC<AnimatedHeaderProps> = ({
               </BodySmall>
             )}
           </View>
-          {rightAction && <View style={styles.rightAction}>{rightAction}</View>}
+          {rightAction && <View style={styles.rightSlot}>{rightAction}</View>}
         </View>
       </Animated.View>
 
-      {/* Collapsed title */}
-      <Animated.View style={[styles.collapsedContent, titleCollapsedStyle]}>
-        {leftAction && <View style={styles.leftAction}>{leftAction}</View>}
-        <HeadlineMedium style={styles.collapsedTitle}>
-          {title}
-        </HeadlineMedium>
-        {rightAction && <View style={styles.rightAction}>{rightAction}</View>}
+      {/* Collapsed state — centered smaller title */}
+      <Animated.View style={[styles.collapsedContent, collapsedStyle]}>
+        {leftAction && <View style={styles.leftSlot}>{leftAction}</View>}
+        <TitleMedium style={styles.collapsedTitle}>{title}</TitleMedium>
+        {rightAction && <View style={styles.rightSlot}>{rightAction}</View>}
       </Animated.View>
     </Animated.View>
   );
@@ -150,16 +140,16 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
     paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingBottom: 14,
   },
-  titleRow: {
+  row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
   },
-  titleContainer: {
+  titleBlock: {
     flex: 1,
-    gap: 4,
+    gap: 2,
   },
   collapsedContent: {
     ...StyleSheet.absoluteFillObject,
@@ -169,12 +159,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   collapsedTitle: {
-    fontSize: 20,
+    flex: 1,
+    fontWeight: '600',
   },
-  rightAction: {
-    marginLeft: 16,
+  leftSlot: {
+    marginRight: 12,
   },
-  leftAction: {
-    marginRight: 16,
+  rightSlot: {
+    marginLeft: 12,
   },
 });
