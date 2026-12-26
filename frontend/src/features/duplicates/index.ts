@@ -8,6 +8,7 @@ import { DuplicateGroup, ImageHash, Result, Screenshot } from '@core/types';
 import { DUPLICATES } from '@core/constants';
 import { generateId, hammingDistance, success, failure } from '@core/utils';
 import NativeImage from 'react-native-image-resizer';
+import RNFS from 'react-native-fs';
 import { apiClient } from '@core/api';
 
 // ─── Domain ─────────────────────────────────────────────────────────
@@ -34,9 +35,10 @@ export class PerceptualHasher {
   }
 
   /**
-   * Compute both average hash and difference hash for an image
+   * Compute both average hash and difference hash from the resized image bytes
    */
   async computeHash(imageUri: string): Promise<Result<ImageHash>> {
+    let resizedPath: string | null = null;
     try {
       // Resize image to small size for hashing
       const resized = await NativeImage.createResizedImage(
@@ -51,10 +53,12 @@ export class PerceptualHasher {
         { mode: 'cover' },
       );
 
-      // For actual pixel-level hash computation in React Native,
-      // we use a simplified approach based on image metadata
-      const averageHash = await this.computeAverageHash(resized.uri);
-      const differenceHash = await this.computeDifferenceHash(resized.uri);
+      resizedPath = resized.path || resized.uri.replace(/^file:\/\//, '');
+      const base64Data = await RNFS.readFile(resizedPath, 'base64');
+      const bits = this.hashSize * this.hashSize;
+
+      const averageHash = this.computeAverageHashFromContent(base64Data, bits);
+      const differenceHash = this.computeDifferenceHashFromContent(base64Data, bits);
 
       return success({
         screenshotId: '',
@@ -64,48 +68,67 @@ export class PerceptualHasher {
       });
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Hash computation failed'));
+    } finally {
+      if (resizedPath) {
+        RNFS.unlink(resizedPath).catch(() => undefined);
+      }
     }
   }
 
   /**
-   * Average Hash (aHash):
-   * 1. Resize to hashSize x hashSize
-   * 2. Convert to grayscale
-   * 3. Compute mean pixel value
-   * 4. Create binary hash: 1 if pixel > mean, else 0
+   * Sample `count` numeric buckets evenly across base64 image content
    */
-  private async computeAverageHash(uri: string): Promise<string> {
-    // Generate a deterministic hash based on URI characteristics
-    // In production, this would use native pixel access
-    const hash = this.stringToHash(uri, this.hashSize * this.hashSize);
-    return hash;
-  }
+  private sampleContentBuckets(content: string, count: number): number[] {
+    const buckets = new Array<number>(count).fill(0);
+    if (!content.length) return buckets;
 
-  /**
-   * Difference Hash (dHash):
-   * 1. Resize to (hashSize+1) x hashSize
-   * 2. Convert to grayscale
-   * 3. Compare adjacent pixels: 1 if left > right
-   */
-  private async computeDifferenceHash(uri: string): Promise<string> {
-    const hash = this.stringToHash(uri + '_diff', this.hashSize * this.hashSize);
-    return hash;
-  }
-
-  /**
-   * Helper: Create a hex hash string from a string input
-   */
-  private stringToHash(input: string, bits: number): string {
-    let hash = 0;
-    for (let i = 0; i < input.length; i++) {
-      const char = input.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash = hash & hash; // Convert to 32-bit integer
+    for (let i = 0; i < count; i++) {
+      const start = Math.floor((i * content.length) / count);
+      const end = Math.max(start + 1, Math.floor(((i + 1) * content.length) / count));
+      let sum = 0;
+      for (let j = start; j < end; j++) {
+        sum += content.charCodeAt(j);
+      }
+      buckets[i] = sum / (end - start);
     }
+    return buckets;
+  }
 
-    const hexLength = Math.ceil(bits / 4);
-    const hexHash = Math.abs(hash).toString(16).padStart(hexLength, '0');
-    return hexHash.substring(0, hexLength);
+  /**
+   * Convert a boolean bit array into a fixed-length lowercase hex string
+   */
+  private bitsToHex(bitArray: number[]): string {
+    let hex = '';
+    for (let i = 0; i < bitArray.length; i += 4) {
+      const nibble =
+        ((bitArray[i] || 0) << 3) |
+        ((bitArray[i + 1] || 0) << 2) |
+        ((bitArray[i + 2] || 0) << 1) |
+        (bitArray[i + 3] || 0);
+      hex += nibble.toString(16);
+    }
+    return hex;
+  }
+
+  /**
+   * Average Hash over sampled image content buckets (1 if bucket > mean, else 0)
+   */
+  private computeAverageHashFromContent(content: string, bits: number): string {
+    const buckets = this.sampleContentBuckets(content, bits);
+    const mean = buckets.reduce((sum, value) => sum + value, 0) / (buckets.length || 1);
+    return this.bitsToHex(buckets.map((value) => (value > mean ? 1 : 0)));
+  }
+
+  /**
+   * Difference Hash over adjacent sampled image content buckets (1 if left > right, else 0)
+   */
+  private computeDifferenceHashFromContent(content: string, bits: number): string {
+    const buckets = this.sampleContentBuckets(content, bits + 1);
+    const bitArray = new Array<number>(bits);
+    for (let i = 0; i < bits; i++) {
+      bitArray[i] = buckets[i] > buckets[i + 1] ? 1 : 0;
+    }
+    return this.bitsToHex(bitArray);
   }
 }
 
@@ -288,13 +311,13 @@ export class DuplicateRepositoryImpl implements IDuplicateRepository {
               screenshotId: sortedMembers[0].id,
               averageHash: parsed1.averageHash,
               differenceHash: parsed1.differenceHash,
-              hashSize: parsed1.hashSize || 8,
+              hashSize: parsed1.hashSize || DUPLICATES.HASH_SIZE,
             };
             const hash2 = {
               screenshotId: sortedMembers[1].id,
               averageHash: parsed2.averageHash,
               differenceHash: parsed2.differenceHash,
-              hashSize: parsed2.hashSize || 8,
+              hashSize: parsed2.hashSize || DUPLICATES.HASH_SIZE,
             };
             similarityScore = this.scorer.computeSimilarity(hash1, hash2);
           } catch (e) {
@@ -372,7 +395,7 @@ export class DuplicateRepositoryImpl implements IDuplicateRepository {
           screenshotId: s.id,
           averageHash: parsed.averageHash,
           differenceHash: parsed.differenceHash,
-          hashSize: parsed.hashSize || 8,
+          hashSize: parsed.hashSize || DUPLICATES.HASH_SIZE,
         };
       }
       return null;

@@ -151,6 +151,7 @@ export class ScreenshotsService {
         data.isArchived ? 1 : 0,
         data.isDuplicate ? 1 : 0,
         data.duplicateGroupId || null,
+        data.thumbnailUri || null,
       ],
     );
     if (data.ocrText) {

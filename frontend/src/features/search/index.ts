@@ -70,17 +70,26 @@ export class SearchEngine {
   }
 
   /**
-   * Execute a search against the FTS5 index and category data
+   * Execute a search against the backend search endpoint with parsed intent filters
    */
   async search(query: SearchQuery): Promise<SearchResult[]> {
     try {
-      const response = await apiClient.get<{ success: boolean; data: SearchResult[] }>('/search', { q: query.text });
+      const parsed = this.parseQuery(query.text);
+      const effectiveQuery = parsed.textQuery || query.text.trim();
+      const effectiveCategory = query.categoryFilter ?? parsed.categoryFilter ?? undefined;
+
+      const response = await apiClient.get<{ success: boolean; data: SearchResult[] }>('/search', {
+        q: effectiveQuery,
+        category: effectiveCategory,
+        isFavorite: query.isFavorite ?? undefined,
+        limit: query.limit,
+      });
       const results = response.data || [];
 
       return results.map((r) => ({
         ...r,
-        matchedCategory: query.categoryFilter ?? r.matchedCategory ?? null,
-        highlightRanges: this.getHighlightRanges(r.screenshot.ocrText || '', query.text),
+        matchedCategory: r.matchedCategory ?? effectiveCategory ?? null,
+        highlightRanges: this.getHighlightRanges(r.screenshot.ocrText || '', effectiveQuery),
       }));
     } catch (error) {
       console.error('[SearchEngine] Search failed:', error);

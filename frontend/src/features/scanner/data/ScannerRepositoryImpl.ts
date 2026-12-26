@@ -166,8 +166,8 @@ export class ScannerRepositoryImpl implements IScannerRepository {
    */
   async getTotalCount(): Promise<Result<number>> {
     try {
-      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
-      return success(response.data?.length || 0);
+      const response = await apiClient.get<{ success: boolean; data: { count: number } }>('/screenshots/count');
+      return success(response.data?.count || 0);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get count'));
     }
