@@ -3,12 +3,19 @@
  * Manages scanning state and screenshot gallery
  */
 
+import {Alert,AppState} from 'react-native'
+import {access,reconcile} from '../data/access'
+import {rows,run} from '@core/database/library'
+import {processOCR,pauseOCR} from '../../ocr'
+import {useHomeStore} from '../../home/presentation/HomeStore'
 import { create } from 'zustand';
 import { Screenshot, ScanProgress } from '@core/types';
 import { SCANNER } from '@core/constants';
 import { IScannerRepository, ScreenshotFilters } from '../domain';
 import { ScannerRepositoryImpl } from '../data';
 
+let cancelled=false
+export function cancelScan(){cancelled=true;pauseOCR()}
 interface ScannerState {
   // Data
   screenshots: Screenshot[];
@@ -33,10 +40,10 @@ interface ScannerState {
   loadScreenshots: (page?: number) => Promise<void>;
   loadMore: () => Promise<void>;
   refreshScreenshots: () => Promise<void>;
-  startScan: () => Promise<void>;
+  startScan: (automatic?:boolean) => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;
   toggleArchive: (id: string) => Promise<void>;
-  deleteSelected: () => Promise<void>;
+  deleteSelected: () => Promise<number>;
   toggleSelection: (id: string) => void;
   clearSelection: () => void;
   setSelectionMode: (mode: boolean) => void;
@@ -107,7 +114,7 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
     set({ isRefreshing: false });
   },
 
-  startScan: async () => {
+  startScan: async (automatic=false) => {
     const state = get();
     if (state.scanProgress.isScanning) return;
 
@@ -121,45 +128,42 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
       },
     });
 
-    let cursor: string | undefined;
-    let totalFound = 0;
-    let batchNumber = 0;
-
+    cancelled=false
     try {
-      let hasMore = true;
-
-      while (hasMore) {
-        batchNumber++;
-        const result = await repository.scanGallery(SCANNER.BATCH_SIZE, cursor);
-
-        if (!result.success) {
-          console.error('[ScannerStore] Scan batch failed:', result.error);
-          break;
-        }
-
-        const { screenshots, hasMore: more, endCursor } = result.data;
-        totalFound += screenshots.length;
-
-        // Save to database
-        if (screenshots.length > 0) {
-          await repository.saveScreenshots(screenshots);
-        }
-
-        set({
-          scanProgress: {
-            ...get().scanProgress,
-            totalFound,
-            processed: totalFound,
-            currentBatch: batchNumber,
-          },
-          scanCursor: endCursor,
-        });
-
-        hasMore = more;
-        cursor = endCursor ?? undefined;
+      let grant=await access()
+      if(grant==='none'&&automatic!==true) grant=await access(true)
+      if(grant==='none'){
+        await reconcile()
+        if(automatic!==true)Alert.alert('Photo access needed','Allow images in Android Settings to scan.')
+        return
       }
-    } catch (error) {
-      console.error('[ScannerStore] Scan failed:', error);
+      if(grant==='partial')run('DELETE FROM scan_state')
+      const state=rows<{cursor:string;watermark:number}>('SELECT * FROM scan_state')[0]
+      let cursor=state?.cursor??'0'
+      let count=0
+      const started=Math.floor(Date.now()/1000)-2
+      for(let batch=1;!cancelled;batch++){
+        if(AppState.currentState==='background')return
+        const result=await repository.scanGallery(SCANNER.BATCH_SIZE,cursor)
+        if(!result.success)throw result.error
+        const {screenshots,hasMore,endCursor}=result.data
+        if(cancelled)return
+        const saved=await repository.saveScreenshots(screenshots)
+        if(!saved.success)throw saved.error
+        count+=saved.data
+        cursor=endCursor??'0'
+        run('INSERT OR REPLACE INTO scan_state VALUES(1,?,?)',[cursor,state?.watermark??0])
+        set({scanProgress:{...get().scanProgress,totalFound:count,processed:count,currentBatch:batch},scanCursor:cursor})
+        if(!hasMore){
+          await reconcile()
+          // Repeat the overlap after interrupted runs or selected-photo access.
+          run('UPDATE scan_state SET cursor=?,watermark=?',['0',grant==='partial'?0:state?.cursor&&state.cursor!=='0'?state.watermark:started])
+          if(!cancelled)void processOCR(automatic!==true).then(async()=>{await get().loadScreenshots();await useHomeStore.getState().loadHomeData()})
+          break
+        }
+      }
+    } catch {
+      Alert.alert('Scan paused','Check photo access and tap Scan to resume.')
     } finally {
       set({
         scanProgress: {
@@ -171,6 +175,7 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
 
       // Reload screenshots after scan
       await get().loadScreenshots(1);
+      await useHomeStore.getState().loadHomeData()
     }
   },
 
@@ -198,17 +203,12 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
 
   deleteSelected: async () => {
     const selectedIds = Array.from(get().selectedIds);
-    if (selectedIds.length === 0) return;
-
-    const result = await repository.deleteScreenshots(selectedIds);
-    if (result.success) {
-      set({
-        screenshots: get().screenshots.filter((s) => !get().selectedIds.has(s.id)),
-        totalCount: get().totalCount - result.data,
-        selectedIds: new Set(),
-        isSelectionMode: false,
-      });
-    }
+    if(!selectedIds.length)return 0
+    const result=await repository.deleteScreenshots(selectedIds)
+    if(!result.success||!result.data)return 0
+    get().clearSelection()
+    await get().loadScreenshots()
+    return result.data
   },
 
   toggleSelection: (id: string) => {

@@ -41,7 +41,9 @@ import {
   Toast,
   GlassCard,
 } from '@shared/components';
-import { useScannerStore } from './ScannerStore';
+import {useOCR} from '../../ocr'
+import {membership} from '@core/database/library'
+import { cancelScan,useScannerStore } from './ScannerStore';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const GRID_GAP = LAYOUT.GRID_GAP;
@@ -72,7 +74,7 @@ export const ScannerScreen: React.FC = () => {
     loadMore,
     refreshScreenshots,
     startScan,
-    toggleFavorite,
+
     toggleSelection,
     clearSelection,
     setSelectionMode,
@@ -89,11 +91,11 @@ export const ScannerScreen: React.FC = () => {
     setToastVisible(true);
   }, []);
 
+  const ocr=useOCR()
   const handleDeleteSelected = useCallback(async () => {
-    const count = selectedIds.size;
-    await deleteSelected();
-    showToast(`Deleted ${count} screenshot${count !== 1 ? 's' : ''}`, 'success');
-  }, [deleteSelected, selectedIds.size, showToast]);
+    const count=await deleteSelected()
+    if(count)showToast(`Moved ${count} to trash`,'success')
+  },[deleteSelected,showToast])
 
   useEffect(() => {
     loadScreenshots(1);
@@ -168,7 +170,7 @@ export const ScannerScreen: React.FC = () => {
     if (scanProgress.isScanning) {
       return (
         <FloatingActionButton
-          onPress={() => {}}
+          onPress={cancelScan}
           icon={
             <ProgressRing
               progress={
@@ -189,7 +191,7 @@ export const ScannerScreen: React.FC = () => {
 
     return (
       <FloatingActionButton
-        onPress={startScan}
+        onPress={()=>startScan()}
         icon={
           <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
             <Path
@@ -219,12 +221,12 @@ export const ScannerScreen: React.FC = () => {
                     size={72}
                     strokeWidth={6}
                     color={theme.colors.primary}
-                    showPercentage={true}
+                    showPercentage={false}
                   />
                   <View style={styles.scanningText}>
                     <TitleSmall style={{ fontWeight: '600' }}>Analyzing Gallery</TitleSmall>
                     <BodySmall color={theme.colors.onSurfaceVariant}>
-                      Finding and indexing screenshots...
+                      Batch {scanProgress.currentBatch} · Tap the ring below to stop
                     </BodySmall>
                   </View>
                 </View>
@@ -246,7 +248,7 @@ export const ScannerScreen: React.FC = () => {
           <EmptyState
             variant="scan-required"
             actionLabel="Scan Gallery"
-            onAction={startScan}
+            onAction={()=>startScan()}
           />
         )}
       </View>
@@ -290,6 +292,8 @@ export const ScannerScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
       />
 
+      {ocr.running&&<Pressable onPress={cancelScan} style={{position:'absolute',bottom:22,left:16,padding:12,borderRadius:14,backgroundColor:theme.colors.surface}}>
+       <LabelMedium>Reading text · {ocr.done} done · Pause</LabelMedium></Pressable>}
       {/* Scan FAB */}
       {!isSelectionMode && renderScanFAB()}
 
@@ -314,7 +318,8 @@ export const ScannerScreen: React.FC = () => {
             <Pressable
               onPress={() => {
                 const ids = Array.from(selectedIds);
-                ids.forEach((id) => toggleFavorite(id));
+                membership('col_favorites',ids,true)
+                void loadScreenshots()
                 clearSelection();
                 showToast(`Favorited ${ids.length} screenshot${ids.length !== 1 ? 's' : ''}`, 'success');
               }}

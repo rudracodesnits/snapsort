@@ -1,1 +1,1 @@
-Earlier emulator exited 139. Metro interrupted during build under memory pressure. Limit Gradle and Metro workers.
+Emulator retry pending. Test build with one worker. Existing localhost edit in client.ts remains unstaged.

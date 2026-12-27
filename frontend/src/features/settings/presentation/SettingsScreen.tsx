@@ -16,7 +16,12 @@ import {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@core/theme';
-import { apiClient } from '@core/api';
+import {run} from '@core/database/library'
+import {withTransaction} from '@core/database'
+import {MMKVStorage} from '@core/storage'
+import {cancelScan,useScannerStore} from '../../scanner/presentation/ScannerStore'
+import {processOCR,pauseOCR} from '../../ocr'
+import {access} from '../../scanner/data/access'
 import {
   SurfaceCard,
   HeadlineMedium,
@@ -27,7 +32,7 @@ import {
   Button,
 } from '@shared/components';
 import { useSettingsStore } from './SettingsStore';
-import { Screenshot } from '@core/types';
+import {TextInput} from 'react-native'
 
 export const SettingsScreen: React.FC = () => {
   const theme = useTheme();
@@ -37,7 +42,7 @@ export const SettingsScreen: React.FC = () => {
   const handleResetApp = () => {
     Alert.alert(
       'Reset Application',
-      'This will erase all indexed screenshots, category mappings, collections, and OCR text on the backend. This cannot be undone.',
+      'This will erase all indexed screenshots, category mappings, collections, and OCR text on this device. Gallery photos will stay untouched. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -45,11 +50,15 @@ export const SettingsScreen: React.FC = () => {
           style: 'destructive',
           onPress: async () => {
             try {
-              const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
-              const screenshots = response.data || [];
-              for (const s of screenshots) {
-                await apiClient.delete(`/screenshots/${s.id}`);
-              }
+              cancelScan()
+              withTransaction(()=>{
+                for(const table of ['screenshots','duplicate_groups','tags','cleanup_history','scan_state','classification_rules'])run('DELETE FROM '+table)
+                run("DELETE FROM collections WHERE type='user'")
+                run('DELETE FROM categories WHERE is_system=0')
+              })
+              MMKVStorage.clearAll()
+              useScannerStore.getState().clearSelection()
+              await useScannerStore.getState().loadScreenshots()
               resetSettings();
               Alert.alert('Done', 'Application data has been reset.');
             } catch (err) {
@@ -124,9 +133,9 @@ export const SettingsScreen: React.FC = () => {
                 <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
                 {renderToggleRow(
                   'Auto OCR Processing',
-                  'Extract text in background automatically',
+                  'Read new images while SnapSort is open',
                   settings.autoOCR,
-                  (val) => updateSettings({ autoOCR: val }),
+                  (val) => {updateSettings({ autoOCR: val });if(val)void processOCR(true);else pauseOCR()},
                 )}
               </View>
             </SurfaceCard>
@@ -139,21 +148,14 @@ export const SettingsScreen: React.FC = () => {
             </Overline>
             <SurfaceCard elevation={1} padding={0} style={styles.card}>
               <View style={styles.cardInner}>
-                {renderToggleRow(
-                  'Haptic Feedback',
-                  'Subtle vibrations on interaction',
-                  settings.hapticFeedback,
-                  (val) => updateSettings({ hapticFeedback: val }),
-                )}
-                <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
-                {renderToggleRow(
-                  'Push Notifications',
-                  'Alerts when background indexing completes',
-                  settings.notifications,
-                  (val) => updateSettings({ notifications: val }),
-                )}
-                <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
-
+                {renderToggleRow('Devanagari OCR','For new images. Turn off for Latin.',!!settings.devanagari,val=>updateSettings({devanagari:val}))}
+                <Button title="Select photo access" onPress={async()=>{await access(true);run('DELETE FROM scan_state');await useScannerStore.getState().startScan(true)}}/>
+                {(['includeFolders','excludeFolders'] as const).map(key=><View key={key}>
+                <TitleSmall>{key==='includeFolders'?'Include albums':'Exclude albums'} · new imports</TitleSmall>
+                <TextInput style={{color:theme.colors.onSurface}} placeholderTextColor={theme.colors.onSurfaceVariant} placeholder="Album names, comma separated" defaultValue={settings[key]} onChangeText={value=>{run('DELETE FROM scan_state');updateSettings({[key]:value})}}/>
+                </View>)}
+                <TitleSmall>Review after this many days</TitleSmall>
+                <TextInput style={{color:theme.colors.onSurface}} keyboardType="number-pad" defaultValue={String(settings.oldDays??90)} onEndEditing={event=>updateSettings({oldDays:Math.max(1,Number(event.nativeEvent.text)||90)})}/>
                 {/* Theme toggle */}
                 <View style={styles.toggleRow}>
                   <View style={styles.toggleText}>

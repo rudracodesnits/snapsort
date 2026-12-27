@@ -4,7 +4,11 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import {useScannerStore} from '../features/scanner/presentation/ScannerStore'
+import {useSettingsStore} from '../features/settings/presentation/SettingsStore'
+import {access,reconcile} from '../features/scanner/data/access'
+import {processOCR,pauseOCR} from '../features/ocr'
+import { View,AppState,Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@core/theme';
@@ -21,15 +25,29 @@ const queryClient = new QueryClient({
 });
 
 export const App: React.FC = () => {
+  const [failed,setFailed]=useState(false)
+  const ready=useSettingsStore(s=>s.settings.onboardingComplete)
   const [dbInitialized, setDbInitialized] = useState(false);
 
+  useEffect(()=>{
+    if(!ready||!dbInitialized)return
+    const resume=async()=>{
+      const {autoScan}=useSettingsStore.getState().settings
+      if(autoScan&&await access()!=='none')await useScannerStore.getState().startScan(true)
+      else{await reconcile();await useScannerStore.getState().loadScreenshots();void processOCR()}
+    }
+    const refresh=()=>resume().catch(()=>setFailed(true))
+    void refresh()
+    const listener=AppState.addEventListener('change',state=>{if(state==='active')void refresh();else pauseOCR()})
+    return ()=>listener.remove()
+  },[ready,dbInitialized])
   useEffect(() => {
     const initDb = async () => {
       try {
         await initializeDatabase();
         setDbInitialized(true);
       } catch (error) {
-        console.error('[App] Database initialization failed:', error);
+        setFailed(true);
       }
     };
 
@@ -38,7 +56,7 @@ export const App: React.FC = () => {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      {!dbInitialized ? (
+      {failed?<Text style={{padding:48,backgroundColor:'white',color:'black'}}>Could not open your library. Check permissions and storage, then restart SnapSort. Your gallery is unchanged.</Text>:!dbInitialized ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#6366F1" />
         </View>

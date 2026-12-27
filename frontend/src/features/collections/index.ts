@@ -45,7 +45,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
 
   async createCollection(
     name: string,
-    type: CollectionType,
+    _type: CollectionType,
     icon?: string,
   ): Promise<Result<Collection>> {
     try {
