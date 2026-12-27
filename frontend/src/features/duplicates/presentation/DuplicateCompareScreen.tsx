@@ -61,14 +61,14 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
 
   const resolvedScreenshots = useMemo(() => {
     return screenshots.map((s) => {
-      const isBest = s.id === [...screenshots].sort((a, b) => b.sizeBytes - a.sizeBytes)[0].id;
+      const isBest = s.id === group.representativeId;
       return { ...s, isRecommended: isBest };
     });
-  }, [screenshots]);
+  }, [screenshots,group.representativeId]);
 
   const handleResolve = async () => {
-    await resolveGroup(group.id, keepId);
-    showToast('Duplicates resolved successfully!', 'success');
+    if(!await resolveGroup(group.id,keepId))return;
+    showToast('Selected photos moved to trash', 'success');
     setTimeout(() => {
       onBackPress();
     }, 1200);
@@ -247,12 +247,12 @@ export const DuplicateCompareScreen: React.FC<DuplicateCompareScreenProps> = ({
           <LabelLarge color={theme.colors.primary} style={{ fontWeight: '600' }}>
             Save {formatBytes(
               screenshots
-                .filter((s) => s.id !== keepId)
+                .filter((s) => s.id !== keepId && !s.isFavorite)
                 .reduce((sum, s) => sum + s.sizeBytes, 0),
             )}
           </LabelLarge>
         </View>
-        <Button onPress={handleResolve} variant="filled" style={styles.resolveBtn} title="Confirm & Resolve" />
+        <Button onPress={handleResolve} variant="filled" style={styles.resolveBtn} title="Trash others except favorites" />
       </View>
       <Toast
         message={toastMessage}

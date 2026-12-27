@@ -18,7 +18,8 @@ import Animated, { FadeInDown, Layout } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@core/theme';
-import { apiClient } from '@core/api';
+import {rows} from '@core/database/library';
+import {mapRow} from '../../scanner/data/ScreenshotDAO'
 import { Screenshot, DuplicateGroup } from '@core/types';
 import { formatBytes, similarityToPercent } from '@core/utils';
 import {
@@ -48,7 +49,7 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
     totalDuplicates,
     scanForDuplicates,
     loadDuplicateGroups,
-    resolveGroup,
+
   } = useDuplicateStore();
 
   const [groupScreenshots, setGroupScreenshots] = useState<Record<string, Screenshot[]>>({});
@@ -67,13 +68,8 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
   const fetchScreenshotsForGroups = useCallback(async () => {
     try {
       setLoadingScreenshots(true);
-      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots', {
-        isDuplicate: true,
-      });
-
-      const mapped: Record<string, Screenshot[]> = {};
-      const screenshots = response.data || [];
-
+      const mapped:Record<string,Screenshot[]>={}
+      const screenshots=rows('SELECT * FROM library WHERE is_duplicate=1').map(mapRow)
       for (const item of screenshots) {
         const gId = item.duplicateGroupId;
         if (gId) {
@@ -102,15 +98,8 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
   }, [duplicateGroups, fetchScreenshotsForGroups]);
 
   const handleScan = async () => {
-    await scanForDuplicates();
+    if(!await scanForDuplicates()) return;
     showToast('Scan completed. Duplicate groups updated.', 'success');
-  };
-
-  const handleAutoClean = async (groupId: string, screenshots: Screenshot[]) => {
-    const best = [...screenshots].sort((a, b) => b.sizeBytes - a.sizeBytes)[0];
-    await resolveGroup(groupId, best.id);
-    const saved = screenshots.reduce((sum, s) => sum + s.sizeBytes, 0) - best.sizeBytes;
-    showToast(`Kept best. Saved ${formatBytes(saved)}!`, 'success');
   };
 
   const renderGroupCard = (group: DuplicateGroup, index: number) => {
@@ -118,9 +107,9 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
     if (screenshots.length === 0) return null;
 
     const repScreenshot = screenshots.find((s) => s.id === group.representativeId) || screenshots[0];
-    const totalSize = screenshots.reduce((sum, s) => sum + s.sizeBytes, 0);
+    const totalSize = screenshots.reduce((sum, s) => sum + (s.isFavorite&&s.id!==repScreenshot.id?0:s.sizeBytes), 0);
     const potentialSavings = totalSize - repScreenshot.sizeBytes;
-    const similarityStr = similarityToPercent(group.similarityScore);
+    const similarityStr = group.similarityScore===1?'100%':similarityToPercent(Math.min(.99,group.similarityScore));
 
     return (
       <Animated.View
@@ -134,7 +123,7 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
             <View style={styles.badges}>
               <View style={[styles.badge, { backgroundColor: `${theme.colors.error}14`, borderColor: `${theme.colors.error}30`, borderWidth: 1 }]}>
                 <LabelSmall color={theme.colors.error} style={{ fontWeight: '600' }}>
-                  {screenshots.length} similar
+                  {screenshots.length} {group.similarityScore===1?'exact':'similar'}
                 </LabelSmall>
               </View>
               <View style={[styles.badge, { backgroundColor: theme.colors.primaryMuted }]}>
@@ -170,13 +159,6 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
               size="small"
               style={styles.actionBtn}
               title="Review"
-            />
-            <Button
-              onPress={() => handleAutoClean(group.id, screenshots)}
-              variant="filled"
-              size="small"
-              style={styles.actionBtn}
-              title="Keep Best"
             />
           </View>
         </SurfaceCard>

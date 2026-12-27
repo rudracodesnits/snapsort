@@ -11,7 +11,7 @@ import {
   ScrollView,
   Pressable,
   StatusBar,
-  Alert,
+
   Clipboard,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -30,6 +30,7 @@ import {
   Button,
   Toast,
 } from '@shared/components';
+import {removeMedia} from '../data/removeMedia'
 import { useScannerStore } from './ScannerStore';
 
 interface ScreenshotDetailScreenProps {
@@ -43,7 +44,7 @@ export const ScreenshotDetailScreen: React.FC<ScreenshotDetailScreenProps> = ({
 }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { toggleFavorite, toggleArchive, deleteSelected, toggleSelection } = useScannerStore();
+  const { toggleFavorite, toggleArchive, loadScreenshots } = useScannerStore();
 
   const [screenshot, setScreenshot] = useState<Screenshot>(initialScreenshot);
   const scrollY = useSharedValue(0);
@@ -72,24 +73,9 @@ export const ScreenshotDetailScreen: React.FC<ScreenshotDetailScreenProps> = ({
     showToast(nextArchived ? 'Screenshot Archived' : 'Screenshot Unarchived', 'success');
   };
 
-  const handleDelete = () => {
-    Alert.alert(
-      'Delete Screenshot',
-      'Are you sure you want to delete this screenshot from your library?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            toggleSelection(screenshot.id);
-            await deleteSelected();
-            onBackPress();
-          },
-        },
-      ],
-    );
-  };
+  const handleDelete=async()=>{
+    if(await removeMedia([screenshot.id])){await loadScreenshots();onBackPress()}
+  }
 
   const copyToClipboard = () => {
     if (screenshot.ocrText) {
@@ -208,7 +194,7 @@ export const ScreenshotDetailScreen: React.FC<ScreenshotDetailScreenProps> = ({
               />
             </Svg>
             <LabelMedium color={theme.colors.error} style={styles.toolLabel}>
-              Delete
+              Trash
             </LabelMedium>
           </Pressable>
         </View>

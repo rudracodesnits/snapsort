@@ -7,7 +7,10 @@ import { create } from 'zustand';
 import { CleanupStats, RecommendedDeletion, Result, Screenshot } from '@core/types';
 import { CLEANUP } from '@core/constants';
 import { formatBytes, success, failure } from '@core/utils';
-import { apiClient } from '../../core/api';
+import {stats,rows} from '@core/database/library'
+import {removeMedia} from '../scanner/data/removeMedia'
+import {SettingsStorage} from '@core/storage'
+import {mapRow} from '../scanner/data/ScreenshotDAO'
 
 // ─── Domain ─────────────────────────────────────────────────────────
 
@@ -23,37 +26,25 @@ export interface ICleanupRepository {
  */
 export class StorageAnalyzer {
   async analyze(): Promise<CleanupStats> {
-    interface AnalyticsStats {
-      totalScreenshots?: number;
-      totalSizeBytes?: number;
-      duplicateCount?: number;
-      duplicateSizeBytes?: number;
-      ocrProcessedCount?: number;
-      ocrPendingCount?: number;
-    }
-    const statsRes = await apiClient.get<{ success: boolean; data: AnalyticsStats }>('/analytics/stats');
-    const backendStats = statsRes.data;
-
-    const screenshotsRes = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
-    const allScreenshots = screenshotsRes.data || [];
-
+    const backendStats=stats()
+    const allScreenshots=rows(`SELECT s.*,g.representative_id,g.similarity_score FROM library s LEFT JOIN duplicate_groups g ON g.id=s.duplicate_group_id`).map(r=>({...mapRow(r),eligible:!r.is_archived&&!r.is_favorite&&(!r.is_duplicate||(r.similarity_score===1&&r.representative_id!==r.id&&r.representative_id!=null))}))
     const totalScreenshots = backendStats.totalScreenshots || 0;
     const totalSizeBytes = backendStats.totalSizeBytes || 0;
     const duplicateCount = backendStats.duplicateCount || 0;
     const duplicateSizeBytes = backendStats.duplicateSizeBytes || 0;
 
-    const oldThreshold = Date.now() - CLEANUP.OLD_SCREENSHOT_DAYS * 24 * 60 * 60 * 1000;
+    const oldThreshold = Date.now() - (SettingsStorage.get().oldDays??CLEANUP.OLD_SCREENSHOT_DAYS) * 24 * 60 * 60 * 1000;
     const oldScreenshots = allScreenshots.filter(s => s.createdAt < oldThreshold && !s.isFavorite);
     const oldScreenshotsCount = oldScreenshots.length;
     const oldScreenshotsSizeBytes = oldScreenshots.reduce((acc, s) => acc + (s.sizeBytes || 0), 0);
 
-    const categorizedCount = allScreenshots.filter(s => s.categoryId && s.categoryId !== 'uncategorized').length;
+    const categorizedCount = allScreenshots.filter(s => s.categoryId && s.categoryId !== 'cat_uncat').length;
     const uncategorizedCount = allScreenshots.length - categorizedCount;
 
     const ocrProcessedCount = backendStats.ocrProcessedCount || 0;
     const ocrPendingCount = backendStats.ocrPendingCount || 0;
 
-    const recommendedDeletions = this.generateRecommendations(allScreenshots, oldThreshold);
+    const recommendedDeletions = this.generateRecommendations(allScreenshots.filter(s=>s.eligible), oldThreshold);
 
     return {
       totalScreenshots,
@@ -84,27 +75,27 @@ export class StorageAnalyzer {
       recommendations.push({
         type: 'duplicate',
         screenshotIds: ids,
-        reason: `${ids.length} duplicate screenshots found`,
+        reason: `${ids.length} exact copies for review`,
         potentialSavingsBytes: savings,
       });
     }
 
     // Recommend deleting old screenshots
-    const oldScreens = screenshots.filter(s => s.createdAt < oldThreshold && !s.isFavorite).slice(0, 100);
+    const oldScreens = screenshots.filter(s => !s.isDuplicate && s.createdAt < oldThreshold && !s.isFavorite).slice(0, 100);
     if (oldScreens.length > 0) {
       const ids = oldScreens.map(s => s.id);
       const savings = oldScreens.reduce((acc, s) => acc + (s.sizeBytes || 0), 0);
       recommendations.push({
         type: 'old',
         screenshotIds: ids,
-        reason: `${ids.length} screenshots older than ${CLEANUP.OLD_SCREENSHOT_DAYS} days`,
+        reason: `${ids.length} screenshots older than ${(SettingsStorage.get().oldDays??CLEANUP.OLD_SCREENSHOT_DAYS)} days`,
         potentialSavingsBytes: savings,
       });
     }
 
     // Recommend deleting large files
     const largeScreens = screenshots
-      .filter(s => (s.sizeBytes || 0) > CLEANUP.LARGE_FILE_BYTES && !s.isFavorite)
+      .filter(s => !s.isDuplicate && s.createdAt>=oldThreshold && (s.sizeBytes || 0) > CLEANUP.LARGE_FILE_BYTES && !s.isFavorite)
       .sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0))
       .slice(0, 50);
       
@@ -143,12 +134,7 @@ export class CleanupRepositoryImpl implements ICleanupRepository {
 
   async executeCleanup(screenshotIds: string[]): Promise<Result<number>> {
     try {
-      let count = 0;
-      for (const id of screenshotIds) {
-        await apiClient.delete(`/screenshots/${id}`);
-        count++;
-      }
-      return success(count);
+      return success(await removeMedia(screenshotIds));
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Cleanup failed'));
     }

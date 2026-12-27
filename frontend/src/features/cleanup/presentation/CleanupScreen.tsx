@@ -257,7 +257,7 @@ export const CleanupScreen: React.FC = () => {
                         </BodySmall>
                       </View>
                       <Button
-                        title="Clean"
+                        title="Review"
                         onPress={() => executeRecommendation(rec)}
                         variant="tonal"
                         size="small"
@@ -270,7 +270,7 @@ export const CleanupScreen: React.FC = () => {
             })}
 
             <Button
-              title={`Clean All · Save ${formatBytes(totalSavings)}`}
+              title={`Review all · ${formatBytes(totalSavings)}`}
               onPress={executeFullCleanup}
               variant="filled"
               fullWidth

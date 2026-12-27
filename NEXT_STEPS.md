@@ -1,1 +1,1 @@
-Finish duplicate review, cleanup, search, organization and build verification.
+Implement FTS search, editing, bulk actions and tests. Rebuild and test offline.
