@@ -10,7 +10,7 @@ import { ScreenshotFilters } from '../domain';
 /**
  * Maps a database row to a Screenshot entity
  */
-const mapRow = (row: Record<string, unknown>): Screenshot => ({
+export const mapRow = (row: Record<string, unknown>): Screenshot => ({
   id: row.id as string,
   uri: row.uri as string,
   filename: row.filename as string,
@@ -36,13 +36,21 @@ export class ScreenshotDAO {
   async insertBatch(screenshots: Screenshot[]): Promise<number> {
     if (screenshots.length === 0) return 0;
 
-    return withTransaction(async (db) => {
+    return withTransaction( (db) => {
       let inserted = 0;
 
       for (const s of screenshots) {
-        try {
-          db.execute(
-            `INSERT OR IGNORE INTO screenshots (
+        const existing=db.execute('SELECT * FROM screenshots WHERE uri=?',[s.uri]).rows?.item(0);
+        if(existing){
+          if(existing.modified_at===s.modifiedAt && existing.size_bytes===s.sizeBytes && existing.filename===s.filename) continue;
+          db.execute('DELETE FROM image_hashes WHERE screenshot_id=?',[existing.id]);
+          if(!existing.manual_text) db.execute('DELETE FROM ocr_results WHERE screenshot_id=?',[existing.id]);
+          db.execute('UPDATE screenshots SET filename=?, width=?,height=?,size_bytes=?,modified_at=?,hash=NULL,is_duplicate=0,duplicate_group_id=NULL,attempts=0,category_id=CASE WHEN manual_category OR manual_text THEN category_id END WHERE id=?',[s.filename,s.width,s.height,s.sizeBytes,s.modifiedAt,existing.id]);
+          inserted++;
+          continue;
+        }
+        db.execute(
+            `INSERT INTO screenshots (
               id, uri, filename, width, height, size_bytes,
               created_at, modified_at, hash, category_id,
               is_favorite, is_archived, is_duplicate,
@@ -56,9 +64,6 @@ export class ScreenshotDAO {
             ],
           );
           inserted++;
-        } catch (error) {
-          console.error('[ScreenshotDAO] Insert failed for:', s.id, error);
-        }
       }
 
       return inserted;
@@ -78,7 +83,7 @@ export class ScreenshotDAO {
     const params: unknown[] = [];
 
     if (filters?.categoryId) {
-      conditions.push('s.category_id = ?');
+      conditions.push("coalesce(s.category_id,'cat_uncat') = ?");
       params.push(filters.categoryId);
     }
 
@@ -106,15 +111,15 @@ export class ScreenshotDAO {
       ? `WHERE ${conditions.join(' AND ')}`
       : '';
 
-    const sortBy = filters?.sortBy ?? 'created_at';
-    const sortOrder = filters?.sortOrder ?? 'desc';
-    const orderClause = `ORDER BY s.${sortBy} ${sortOrder.toUpperCase()}`;
+    const sortBy = filters?.sortBy==='size'?'size_bytes':filters?.sortBy==='name'?'filename':'created_at';
+    const sortOrder = filters?.sortOrder==='asc'?'asc':'desc';
+    const orderClause = `ORDER BY s.${sortBy} ${sortOrder.toUpperCase()}, s.id`;
 
     const offset = (page - 1) * pageSize;
 
     // Get total count
     const countResult = db.execute(
-      `SELECT COUNT(*) as count FROM screenshots s ${whereClause}`,
+      `SELECT COUNT(*) as count FROM library s ${whereClause}`,
       params,
     );
     const totalItems = countResult.rows?.item(0)?.count ?? 0;
@@ -122,7 +127,7 @@ export class ScreenshotDAO {
     // Get page data with OCR text joined
     const dataResult = db.execute(
       `SELECT s.*, o.extracted_text as ocr_text
-       FROM screenshots s
+       FROM library s
        LEFT JOIN ocr_results o ON s.id = o.screenshot_id
        ${whereClause}
        ${orderClause}
@@ -160,7 +165,7 @@ export class ScreenshotDAO {
     const db = getDatabase();
     const result = db.execute(
       `SELECT s.*, o.extracted_text as ocr_text
-       FROM screenshots s
+       FROM library s
        LEFT JOIN ocr_results o ON s.id = o.screenshot_id
        WHERE s.id = ?`,
       [id],
@@ -203,6 +208,7 @@ export class ScreenshotDAO {
       }
     }
 
+    if ('categoryId' in updates) setClauses.push('manual_category=1');
     if (setClauses.length === 0) return;
 
     params.push(id);
@@ -213,26 +219,11 @@ export class ScreenshotDAO {
   }
 
   /**
-   * Delete screenshots by IDs
-   */
-  async deleteByIds(ids: string[]): Promise<number> {
-    if (ids.length === 0) return 0;
-
-    const db = getDatabase();
-    const placeholders = ids.map(() => '?').join(',');
-    const result = db.execute(
-      `DELETE FROM screenshots WHERE id IN (${placeholders})`,
-      ids,
-    );
-    return result.rowsAffected ?? 0;
-  }
-
-  /**
    * Get total count
    */
   async getTotalCount(): Promise<number> {
     const db = getDatabase();
-    const result = db.execute('SELECT COUNT(*) as count FROM screenshots');
+    const result = db.execute('SELECT COUNT(*) as count FROM library');
     return result.rows?.item(0)?.count ?? 0;
   }
 
@@ -246,7 +237,7 @@ export class ScreenshotDAO {
       [id],
     );
     const result = db.execute(
-      'SELECT is_favorite FROM screenshots WHERE id = ?',
+      'SELECT is_favorite FROM library WHERE id = ?',
       [id],
     );
     return Boolean(result.rows?.item(0)?.is_favorite);
@@ -262,7 +253,7 @@ export class ScreenshotDAO {
       [id],
     );
     const result = db.execute(
-      'SELECT is_archived FROM screenshots WHERE id = ?',
+      'SELECT is_archived FROM library WHERE id = ?',
       [id],
     );
     return Boolean(result.rows?.item(0)?.is_archived);
@@ -274,7 +265,7 @@ export class ScreenshotDAO {
   async existsByUri(uri: string): Promise<boolean> {
     const db = getDatabase();
     const result = db.execute(
-      'SELECT COUNT(*) as count FROM screenshots WHERE uri = ?',
+      'SELECT COUNT(*) as count FROM library WHERE uri = ?',
       [uri],
     );
     return (result.rows?.item(0)?.count ?? 0) > 0;
@@ -286,7 +277,7 @@ export class ScreenshotDAO {
   async getUnprocessed(limit: number): Promise<Screenshot[]> {
     const db = getDatabase();
     const result = db.execute(
-      `SELECT s.* FROM screenshots s
+      `SELECT s.* FROM library s
        LEFT JOIN ocr_results o ON s.id = o.screenshot_id
        WHERE o.id IS NULL
        ORDER BY s.created_at DESC
@@ -310,7 +301,7 @@ export class ScreenshotDAO {
     const db = getDatabase();
     const result = db.execute(
       `SELECT s.*, o.extracted_text as ocr_text
-       FROM screenshots s
+       FROM library s
        LEFT JOIN ocr_results o ON s.id = o.screenshot_id
        WHERE s.category_id = ?
        ORDER BY s.created_at DESC
@@ -341,7 +332,7 @@ export class ScreenshotDAO {
         COALESCE(SUM(size_bytes), 0) as total_size,
         COUNT(*) as count,
         COALESCE(AVG(size_bytes), 0) as avg_size
-       FROM screenshots`,
+       FROM library`,
     );
 
     const row = result.rows?.item(0);

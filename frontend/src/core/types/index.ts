@@ -229,6 +229,10 @@ export interface OCRQueueItem {
  */
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system';
+  includeFolders?:string;
+  excludeFolders?:string;
+  devanagari?:boolean;
+  oldDays?:number;
   autoScan: boolean;
   autoOCR: boolean;
   scanInterval: number;

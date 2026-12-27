@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { Collection, CollectionType, Screenshot, Result } from '@core/types';
 import { success, failure } from '@core/utils';
-import { apiClient } from '../../core/api';
+import {collections,createFolder,run,membership,contents} from '@core/database/library';
 
 // ─── Domain ─────────────────────────────────────────────────────────
 
@@ -29,8 +29,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
 
   async getAllCollections(): Promise<Result<Collection[]>> {
     try {
-      const response = await apiClient.get<{ success: boolean; data: Collection[] }>('/collections');
-      return success(response.data || []);
+      return success(collections());
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get collections'));
     }
@@ -38,8 +37,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
 
   async getCollectionById(id: string): Promise<Result<Collection | null>> {
     try {
-      const response = await apiClient.get<{ success: boolean; data: Collection }>(`/collections/${id}`);
-      return success(response.data || null);
+      return success(collections().find(c=>c.id===id)??null);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get collection'));
     }
@@ -51,12 +49,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
     icon?: string,
   ): Promise<Result<Collection>> {
     try {
-      const response = await apiClient.post<{ success: boolean; data: Collection }>('/collections', {
-        name,
-        type,
-        icon,
-      });
-      return success(response.data);
+      return success(createFolder(name,icon));
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to create collection'));
     }
@@ -64,8 +57,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
 
   async updateCollection(id: string, updates: Partial<Collection>): Promise<Result<void>> {
     try {
-      await apiClient.put(`/collections/${id}`, updates);
-      return success(undefined);
+      return success(void run("UPDATE collections SET name=coalesce(?,name),icon=coalesce(?,icon),cover_image_uri=coalesce(?,cover_image_uri),updated_at=? WHERE id=? AND type='user'",[updates.name??null,updates.icon??null,updates.coverImageUri??null,Date.now(),id]));
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to update'));
     }
@@ -73,8 +65,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
 
   async deleteCollection(id: string): Promise<Result<void>> {
     try {
-      await apiClient.delete(`/collections/${id}`);
-      return success(undefined);
+      return success(void run("DELETE FROM collections WHERE id=? AND type='user'",[id]));
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to delete'));
     }
@@ -85,10 +76,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
     screenshotIds: string[],
   ): Promise<Result<number>> {
     try {
-      const response = await apiClient.post<{ success: boolean; data: { added: number } }>(`/collections/${collectionId}/items`, {
-        screenshotIds,
-      });
-      return success(response.data.added);
+      return success(membership(collectionId,screenshotIds,true));
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to add'));
     }
@@ -99,10 +87,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
     screenshotIds: string[],
   ): Promise<Result<number>> {
     try {
-      const response = await apiClient.delete<{ success: boolean; data: { removed: number } }>(`/collections/${collectionId}/items`, {
-        screenshotIds,
-      });
-      return success(response.data?.removed || screenshotIds.length);
+      return success(membership(collectionId,screenshotIds,false));
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to remove'));
     }
@@ -114,11 +99,7 @@ export class CollectionRepositoryImpl implements ICollectionRepository {
     pageSize: number,
   ): Promise<Result<Screenshot[]>> {
     try {
-      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>(`/collections/${collectionId}/screenshots`, {
-        page,
-        pageSize,
-      });
-      return success(response.data || []);
+      return success(contents(collectionId,page,pageSize));
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get screenshots'));
     }

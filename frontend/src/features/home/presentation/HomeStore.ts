@@ -4,8 +4,9 @@
  */
 
 import { create } from 'zustand';
-import { Screenshot, Category } from '@core/types';
-import { apiClient } from '@core/api';
+import { Screenshot } from '@core/types';
+import {stats as libraryStats,categories} from '@core/database/library';
+import {ScreenshotDAO} from '../../scanner/data/ScreenshotDAO'
 
 export interface HomeStats {
   totalCount: number;
@@ -40,24 +41,9 @@ export const useHomeStore = create<HomeState>((set) => ({
   loadHomeData: async () => {
     set({ isLoading: true, error: null });
     try {
-      // 1. Get recent screenshots
-      const screenshotsRes = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
-      const recentScreenshots = (screenshotsRes.data || []).slice(0, 10);
-
-      interface AnalyticsStats {
-        totalScreenshots: number;
-        totalSizeBytes: number;
-        duplicateCount: number;
-        duplicateSizeBytes: number;
-        categoryDistribution: Record<string, number>;
-      }
-      const statsRes = await apiClient.get<{ success: boolean; data: AnalyticsStats }>('/analytics/stats');
-      const backendStats = statsRes.data;
-
-      // 3. Get categories to build the categoriesCount UI list
-      const catRes = await apiClient.get<{ success: boolean; data: Category[] }>('/categories');
-      const categoriesData = catRes.data || [];
-
+      const recentScreenshots=(await new ScreenshotDAO().getPaginated(1,10,{isArchived:false})).data;
+      const backendStats=libraryStats()
+      const categoriesData=categories()
       // Uncategorized count
       const uncategorizedCount = backendStats.categoryDistribution['uncategorized'] || 0;
 

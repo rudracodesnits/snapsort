@@ -1,4 +1,4 @@
-import { apiClient } from '@core/api';
+import {stats} from '@core/database/library';
 import { Result } from '@core/types';
 import { success, failure } from '@core/utils';
 
@@ -23,8 +23,7 @@ export interface IAnalyticsRepository {
 export class AnalyticsRepositoryImpl implements IAnalyticsRepository {
   async getStats(): Promise<Result<AnalyticsStats>> {
     try {
-      const response = await apiClient.get<{ success: boolean; data: AnalyticsStats }>('/analytics/stats');
-      return success(response.data);
+      return success(stats());
     } catch (error) {
       console.error('[AnalyticsRepository] Failed to get stats:', error);
       return failure(error instanceof Error ? error : new Error('Failed to load analytics'));

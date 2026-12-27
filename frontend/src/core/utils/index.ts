@@ -127,19 +127,7 @@ export const clamp = (value: number, min: number, max: number): number =>
 /**
  * Check if a string looks like a screenshot filename
  */
-export const isScreenshotFilename = (filename: string): boolean => {
-  const lower = filename.toLowerCase();
-  const screenshotPatterns = [
-    'screenshot',
-    'screen shot',
-    'screen_shot',
-    'capture',
-    'img_',
-    'screen-',
-    'snap',
-  ];
-  return screenshotPatterns.some((pattern) => lower.includes(pattern));
-};
+export const isScreenshotFilename = (name:string) => /^screen[ _-]?(shot|capture)[ _.-]/i.test(name);
 
 /**
  * Extract file extension from a URI or path

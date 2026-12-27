@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { Category, CategorySlug, Screenshot, Result } from '@core/types';
 import { CATEGORIES } from '@core/constants';
 import { success, failure } from '@core/utils';
-import { apiClient } from '../../core/api';
+import {categories,stats,assign} from '@core/database/library';
 
 // ─── Domain ─────────────────────────────────────────────────────────
 
@@ -149,11 +149,11 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
   ): Promise<Result<CategorySlug>> {
     try {
       const { category } = this.engine.categorize(ocrText);
-      const catRes = await apiClient.get<{ success: boolean; data: Category[] }>('/categories');
+      const catRes = {data:categories()};
       const categoryData = (catRes.data || []).find(c => c.slug === category);
 
       if (categoryData) {
-        await apiClient.put(`/screenshots/${screenshot.id}`, { categoryId: categoryData.id });
+        assign(screenshot.id,categoryData.id);
       }
 
       return success(category);
@@ -164,7 +164,7 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
 
   async getAllCategories(): Promise<Result<Category[]>> {
     try {
-      const catRes = await apiClient.get<{ success: boolean; data: Category[] }>('/categories');
+      const catRes = {data:categories()};
       return success(catRes.data || []);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get categories'));
@@ -173,8 +173,8 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
 
   async getCategoryById(id: string): Promise<Result<Category | null>> {
     try {
-      const catRes = await apiClient.get<{ success: boolean; data: Category }>(`/categories/${id}`);
-      return success(catRes.data || null);
+      const catRes = {data:categories()};
+      return success(catRes.data.find(c=>c.id===id) || null);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get category'));
     }
@@ -182,9 +182,7 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
 
   async getCategoryCounts(): Promise<Result<Record<string, number>>> {
     try {
-      // In a real API, there might be a direct endpoint for counts, but for now we rely on analytics
-      const statsRes = await apiClient.get<{ success: boolean; data: { categoryDistribution?: Record<string, number> } }>('/analytics/stats');
-      return success(statsRes.data?.categoryDistribution || {});
+      return success(stats().categoryDistribution);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to get counts'));
     }
@@ -195,7 +193,7 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
     categoryId: string,
   ): Promise<Result<void>> {
     try {
-      await apiClient.put(`/screenshots/${screenshotId}`, { categoryId });
+      assign(screenshotId,categoryId,true);
       return success(undefined);
     } catch (error) {
       return failure(error instanceof Error ? error : new Error('Failed to update category'));
@@ -207,7 +205,7 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
   ): Promise<Result<number>> {
     try {
       let categorized = 0;
-      const catRes = await apiClient.get<{ success: boolean; data: Category[] }>('/categories');
+      const catRes = {data:categories()};
       const allCategories = catRes.data || [];
 
       for (const { id, ocrText } of screenshots) {
@@ -215,7 +213,7 @@ export class CategorizationRepositoryImpl implements ICategorizationRepository {
         const categoryData = allCategories.find(c => c.slug === category);
 
         if (categoryData && category !== 'uncategorized') {
-          await apiClient.put(`/screenshots/${id}`, { categoryId: categoryData.id });
+          assign(id,categoryData.id);
           categorized++;
         }
       }

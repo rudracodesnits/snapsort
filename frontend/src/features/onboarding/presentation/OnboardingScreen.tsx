@@ -8,10 +8,10 @@ import {
   View,
   StyleSheet,
   Pressable,
-  Platform,
+
   Alert,
 } from 'react-native';
-import { request, PERMISSIONS, RESULTS } from 'react-native-permissions';
+import {access} from '../../scanner/data/access'
 import Animated, {
   FadeInRight,
   FadeOutLeft,
@@ -39,54 +39,12 @@ export const OnboardingScreen: React.FC = () => {
   const { updateSettings } = useSettingsStore();
   const [activeStep, setActiveStep] = useState(0);
   const [storagePermissionGranted, setStoragePermissionGranted] = useState(false);
-  const [notifPermissionGranted, setNotifPermissionGranted] = useState(false);
-
-  const requestStoragePermission = async () => {
-    try {
-      let permissionToken;
-      if (Platform.OS === 'android') {
-        const sdkVersion = Platform.Version as number;
-        if (sdkVersion >= 33) {
-          permissionToken = PERMISSIONS.ANDROID.READ_MEDIA_IMAGES;
-        } else {
-          permissionToken = PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE;
-        }
-      }
-
-      if (!permissionToken) {
-        setStoragePermissionGranted(true);
-        return;
-      }
-
-      const result = await request(permissionToken);
-      if (result === RESULTS.GRANTED || result === RESULTS.LIMITED) {
-        setStoragePermissionGranted(true);
-        Alert.alert('Permission Granted', 'Storage access has been authorized successfully.');
-      } else {
-        Alert.alert('Permission Denied', 'SnapSort needs storage access to scan and organize your screenshots.');
-      }
-    } catch (error) {
-      console.error('[Onboarding] Storage permission request failed:', error);
-    }
-  };
-
-  const requestNotificationPermission = async () => {
-    try {
-      if (Platform.OS === 'android' && (Platform.Version as number) >= 33) {
-        const result = await request(PERMISSIONS.ANDROID.POST_NOTIFICATIONS);
-        if (result === RESULTS.GRANTED) {
-          setNotifPermissionGranted(true);
-          Alert.alert('Permission Granted', 'Notifications enabled for scanner updates.');
-        } else {
-          Alert.alert('Permission Denied', 'Notifications disabled.');
-        }
-      } else {
-        setNotifPermissionGranted(true);
-      }
-    } catch (error) {
-      console.error('[Onboarding] Notification permission request failed:', error);
-    }
-  };
+  const requestStoragePermission=async()=>{
+    const grant=await access(true).catch(()=> 'none')
+    setStoragePermissionGranted(grant!=='none')
+    if(grant==='none') Alert.alert('Photo access off','You can continue and enable access later in Settings.')
+    if(grant==='partial') Alert.alert('Selected photos only','Only selected screenshots will be indexed.')
+  }
 
   const steps: StepData[] = [
     {
@@ -102,7 +60,7 @@ export const OnboardingScreen: React.FC = () => {
     },
     {
       title: 'Deep OCR Content Search',
-      description: 'Find any screenshot in milliseconds. We perform offline Optical Character Recognition (OCR) to extract text, enabling you to search your screenshots by actual words inside them.',
+      description: 'Search by words inside your screenshots. We perform offline Optical Character Recognition (OCR) to extract text, enabling you to search your screenshots by actual words inside them.',
       illustration: (
         <Svg width={100} height={100} viewBox="0 0 24 24" fill="none">
           <Circle cx={11} cy={11} r={8} stroke={theme.colors.primary} strokeWidth={2} />
@@ -113,7 +71,7 @@ export const OnboardingScreen: React.FC = () => {
     },
     {
       title: 'Smart Cleanup & Space Saving',
-      description: 'Free up gigabytes of local storage. The app identifies duplicates, extra large images, and old, useless screenshots, suggesting quick deletions in one tap.',
+      description: 'Review similar, large or older screenshots. Android asks before moving photos to trash.',
       illustration: (
         <Svg width={100} height={100} viewBox="0 0 24 24" fill="none">
           <Path d="M19 7L5 7M10 11V17M14 11V17M4 7L20 7M6 7L6 20C6 20.552 6.448 21 7 21L17 21C17.552 21 18 20.552 18 20L18 7" stroke={theme.colors.error} strokeWidth={2} strokeLinecap="round" />
@@ -123,7 +81,7 @@ export const OnboardingScreen: React.FC = () => {
     },
     {
       title: 'Permissions Setup',
-      description: 'To begin organizing, SnapSort needs permission to read images from your gallery. We recommend enabling notifications so we can alert you when automated scanning finishes.',
+      description: 'Allow photo access for local indexing, or continue and choose photos later. Images and text stay on this device.',
       illustration: (
         <Svg width={100} height={100} viewBox="0 0 24 24" fill="none">
           <Path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z" stroke={theme.colors.primary} strokeWidth={2} />
@@ -137,14 +95,6 @@ export const OnboardingScreen: React.FC = () => {
     if (activeStep < steps.length - 1) {
       setActiveStep((prev) => prev + 1);
     } else {
-      if (!storagePermissionGranted && Platform.OS === 'android') {
-        Alert.alert(
-          'Permission Required',
-          'Please grant storage access permission to start organizing your screenshots.',
-          [{ text: 'Grant Access', onPress: requestStoragePermission }, { text: 'Cancel', style: 'cancel' }]
-        );
-        return;
-      }
       // Onboarding complete settings persist
       updateSettings({ onboardingComplete: true });
     }
@@ -227,33 +177,6 @@ export const OnboardingScreen: React.FC = () => {
                   </Svg>
                   <BodySmall style={{ fontWeight: '600' }} color={storagePermissionGranted ? theme.colors.success : theme.colors.onSurface}>
                     {storagePermissionGranted ? 'Storage Authorized' : 'Grant Storage Access'}
-                  </BodySmall>
-                </Pressable>
-
-                <Pressable
-                  onPress={requestNotificationPermission}
-                  style={[
-                    styles.permissionButton,
-                    {
-                      backgroundColor: notifPermissionGranted
-                        ? `${theme.colors.success}15`
-                        : theme.colors.surfaceVariant,
-                      borderColor: notifPermissionGranted
-                        ? theme.colors.success
-                        : theme.colors.outline,
-                    },
-                  ]}
-                >
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                    <Path
-                      d="M18 8A6 6 0 0 0 6 8C6 15 3 17 3 17H21C21 17 18 15 18 8M13.73 21A2 2 0 0 1 10.27 21"
-                      stroke={notifPermissionGranted ? theme.colors.success : theme.colors.onSurfaceVariant}
-                      strokeWidth={2}
-                      strokeLinecap="round"
-                    />
-                  </Svg>
-                  <BodySmall style={{ fontWeight: '600' }} color={notifPermissionGranted ? theme.colors.success : theme.colors.onSurface}>
-                    {notifPermissionGranted ? 'Notifications Allowed' : 'Allow Notifications'}
                   </BodySmall>
                 </Pressable>
               </View>

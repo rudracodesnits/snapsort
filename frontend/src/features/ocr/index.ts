@@ -1,358 +1,57 @@
-/**
- * SnapSort AI — OCR Feature Module
- * Text extraction using Google ML Kit, queue-based processing, and SQLite persistence
- */
+import {AppState} from 'react-native'
+import TextRecognition,{TextRecognitionScript} from '@react-native-ml-kit/text-recognition'
+import {withTransaction} from '@core/database'
+import {rows,run,assign} from '@core/database/library'
+import {SettingsStorage} from '@core/storage'
+import {generateId,sleep} from '@core/utils'
+import {CategorizationEngine} from '../categorization'
+import {access} from '../scanner/data/access'
+import {create} from 'zustand'
 
-import { apiClient } from '@core/api';
-import { OCRResult, OCRQueueItem, Result, Screenshot } from '@core/types';
-import { OCR } from '@core/constants';
-import { generateId, success, failure, chunk, sleep } from '@core/utils';
+const engine=new CategorizationEngine()
+export const useOCR=create(()=>({running:false,done:0,failed:0}))
+let cancelled=false
+export function pauseOCR(){cancelled=true}
 
-// ─── Domain ─────────────────────────────────────────────────────────
-
-export interface IOCRRepository {
-  processScreenshot(screenshot: Screenshot): Promise<Result<OCRResult>>;
-  getOCRResult(screenshotId: string): Promise<Result<OCRResult | null>>;
-  batchProcess(screenshots: Screenshot[]): Promise<Result<number>>;
-  getProcessedCount(): Promise<number>;
-  getPendingCount(): Promise<number>;
+export function saveText(id:string,text:string,manual:boolean){
+ withTransaction(()=>{
+  const custom=rows<{category_id:string}>('SELECT category_id FROM classification_rules WHERE instr(lower(?),lower(term))>0 ORDER BY length(term) DESC LIMIT 1',[text])[0]
+  const slug=engine.categorize(text).category
+  const category=custom?.category_id??rows<{id:string}>('SELECT id FROM categories WHERE slug=?',[slug])[0]?.id
+  // UPDATE instead of REPLACE keeps external-content FTS triggers in sync.
+  if(!run("UPDATE ocr_results SET extracted_text=?,processed_at=?,blocks_json=NULL WHERE screenshot_id=?",[text,Date.now(),id]))
+   run('INSERT INTO ocr_results(id,screenshot_id,extracted_text,processed_at) VALUES(?,?,?,?)',[generateId(),id,text,Date.now()])
+  run('UPDATE screenshots SET attempts=0,manual_text=? WHERE id=?',[Number(manual),id])
+  if(category)assign(id,category)
+ })
 }
 
-// ─── Text Extractor Service ─────────────────────────────────────────
-
-/**
- * Wraps Google ML Kit Text Recognition
- */
-export class TextExtractor {
-  /**
-   * Extract text from an image URI using ML Kit
-   */
-  async extractText(imageUri: string): Promise<Result<{
-    text: string;
-    confidence: number;
-    blocks: Array<{
-      text: string;
-      confidence: number;
-      boundingBox: { x: number; y: number; width: number; height: number };
-      lines: Array<{
-        text: string;
-        confidence: number;
-        boundingBox: { x: number; y: number; width: number; height: number };
-      }>;
-    }>;
-  }>> {
-    try {
-      // Import ML Kit dynamically to avoid loading it at startup
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const TextRecognition = require('@react-native-ml-kit/text-recognition');
-      const result = await TextRecognition.default.recognize(imageUri);
-
-      if (!result || !result.text) {
-        return success({ text: '', confidence: 0, blocks: [] });
-      }
-
-      const blocks = (result.blocks ?? []).map((block: {
-        text: string;
-        confidence?: number;
-        frame?: { x: number; y: number; width: number; height: number };
-        lines?: Array<{
-          text: string;
-          confidence?: number;
-          frame?: { x: number; y: number; width: number; height: number };
-        }>;
-      }) => ({
-        text: block.text,
-        confidence: block.confidence ?? 0,
-        boundingBox: block.frame ?? { x: 0, y: 0, width: 0, height: 0 },
-        lines: (block.lines ?? []).map((line) => ({
-          text: line.text,
-          confidence: line.confidence ?? 0,
-          boundingBox: line.frame ?? { x: 0, y: 0, width: 0, height: 0 },
-        })),
-      }));
-
-      // Calculate average confidence
-      const avgConfidence = blocks.length > 0
-        ? blocks.reduce((sum: number, b: { confidence: number }) => sum + b.confidence, 0) / blocks.length
-        : 0;
-
-      return success({
-        text: result.text,
-        confidence: avgConfidence,
-        blocks,
-      });
-    } catch (error) {
-      return failure(error instanceof Error ? error : new Error('OCR extraction failed'));
-    }
-  }
+export async function processOCR(retry=false){
+ if(useOCR.getState().running||!SettingsStorage.get().autoOCR)return
+ cancelled=false
+ useOCR.setState({running:true,done:0,failed:0})
+ try{
+ if(retry)run('UPDATE screenshots SET attempts=0 WHERE attempts>=3')
+ while(!cancelled&&AppState.currentState==='active'&&SettingsStorage.get().autoOCR&&await access()!=='none'){
+ const batch=rows<{id:string;uri:string;modified_at:number;attempts:number}>(`SELECT id,uri,modified_at,attempts FROM library s WHERE attempts<3 AND manual_text=0 AND NOT EXISTS(SELECT 1 FROM ocr_results WHERE screenshot_id=s.id) ORDER BY created_at DESC LIMIT 10`)
+ if(!batch.length)break
+ for(const item of batch){
+ if(cancelled||AppState.currentState!=='active'||!SettingsStorage.get().autoOCR)return
+ try{
+ if(item.attempts)await sleep(item.attempts*500)
+ const script=SettingsStorage.get().devanagari?TextRecognitionScript.DEVANAGARI:TextRecognitionScript.LATIN
+ const {text}=await TextRecognition.recognize(item.uri,script)
+ if(cancelled)return
+ if(rows('SELECT id FROM library WHERE id=? AND modified_at=? AND manual_text=0',[item.id,item.modified_at]).length){
+ saveText(item.id,text,false)
+ useOCR.setState(s=>({done:s.done+1}))
+ }
+ }catch{
+ run('UPDATE screenshots SET attempts=attempts+1 WHERE id=? AND modified_at=?',[item.id,item.modified_at])
+ if(item.attempts===2)useOCR.setState(s=>({failed:s.failed+1}))
+ }
+ }
+ }
+ }catch{useOCR.setState(s=>({failed:s.failed+1}))}
+ finally{useOCR.setState({running:false})}
 }
-
-// ─── OCR Result DAO ─────────────────────────────────────────────────
-
-export class OCRResultDAO {
-  async insert(ocrResult: OCRResult): Promise<void> {
-    await apiClient.put(`/screenshots/${ocrResult.screenshotId}`, { ocrText: ocrResult.extractedText });
-  }
-
-  async getByScreenshotId(screenshotId: string): Promise<OCRResult | null> {
-    try {
-      const response = await apiClient.get<{ success: boolean; data: Screenshot }>(`/screenshots/${screenshotId}`);
-      const s = response.data;
-      if (s && s.ocrText) {
-        return {
-          id: s.id + '_ocr',
-          screenshotId: s.id,
-          extractedText: s.ocrText,
-          processedAt: s.modifiedAt,
-          confidence: 1.0,
-          language: null,
-          blocks: [],
-        };
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }
-
-  async getProcessedCount(): Promise<number> {
-    try {
-      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
-      const screenshots = response.data || [];
-      return screenshots.filter((s) => s.ocrText).length;
-    } catch {
-      return 0;
-    }
-  }
-}
-
-// ─── OCR Processor ──────────────────────────────────────────────────
-
-/**
- * Queue-based OCR processor with batch processing and retry logic
- */
-export class OCRProcessor {
-  private textExtractor: TextExtractor;
-  private ocrResultDAO: OCRResultDAO;
-  private isProcessing = false;
-  private queue: OCRQueueItem[] = [];
-
-  constructor() {
-    this.textExtractor = new TextExtractor();
-    this.ocrResultDAO = new OCRResultDAO();
-  }
-
-  /**
-   * Add screenshots to the processing queue
-   */
-  enqueue(screenshots: Screenshot[]): void {
-    const items: OCRQueueItem[] = screenshots.map((s) => ({
-      screenshotId: s.id,
-      uri: s.uri,
-      priority: 0,
-      retryCount: 0,
-      status: 'pending' as const,
-    }));
-    this.queue.push(...items);
-
-    if (!this.isProcessing) {
-      this.processQueue();
-    }
-  }
-
-  /**
-   * Process the queue in batches
-   */
-  private async processQueue(): Promise<void> {
-    if (this.isProcessing) return;
-    this.isProcessing = true;
-
-    try {
-      while (this.queue.length > 0) {
-        const batch = this.queue.splice(0, OCR.QUEUE_BATCH_SIZE);
-
-        const promises = batch.map((item) => this.processItem(item));
-
-        // Process with concurrency limit
-        const chunks = chunk(promises, OCR.MAX_CONCURRENT);
-        for (const chunkGroup of chunks) {
-          await Promise.allSettled(chunkGroup);
-        }
-      }
-    } finally {
-      this.isProcessing = false;
-    }
-  }
-
-  /**
-   * Process a single OCR queue item
-   */
-  private async processItem(item: OCRQueueItem): Promise<void> {
-    try {
-      item.status = 'processing';
-
-      const extractResult = await this.textExtractor.extractText(item.uri);
-
-      if (!extractResult.success) {
-        item.retryCount++;
-        if (item.retryCount < OCR.MAX_RETRIES) {
-          await sleep(OCR.RETRY_DELAY_MS * item.retryCount);
-          this.queue.push(item);
-        } else {
-          item.status = 'failed';
-        }
-        return;
-      }
-
-      const { text, confidence, blocks } = extractResult.data;
-
-      if (text.length === 0 || confidence < OCR.MIN_CONFIDENCE) {
-        item.status = 'completed';
-        return;
-      }
-
-      const ocrResult: OCRResult = {
-        id: generateId(),
-        screenshotId: item.screenshotId,
-        extractedText: text,
-        processedAt: Date.now(),
-        confidence,
-        language: null,
-        blocks,
-      };
-
-      await this.ocrResultDAO.insert(ocrResult);
-      item.status = 'completed';
-    } catch (error) {
-      console.error('[OCRProcessor] Failed to process:', item.screenshotId, error);
-      item.status = 'failed';
-    }
-  }
-
-  /**
-   * Get processing status
-   */
-  getStatus(): {
-    queueLength: number;
-    isProcessing: boolean;
-  } {
-    return {
-      queueLength: this.queue.length,
-      isProcessing: this.isProcessing,
-    };
-  }
-}
-
-// ─── OCR Repository Implementation ─────────────────────────────────
-
-export class OCRRepositoryImpl implements IOCRRepository {
-  private processor: OCRProcessor;
-  private resultDAO: OCRResultDAO;
-
-  constructor() {
-    this.processor = new OCRProcessor();
-    this.resultDAO = new OCRResultDAO();
-  }
-
-  async processScreenshot(screenshot: Screenshot): Promise<Result<OCRResult>> {
-    try {
-      const extractor = new TextExtractor();
-      const extractResult = await extractor.extractText(screenshot.uri);
-
-      if (!extractResult.success) {
-        return failure(extractResult.error);
-      }
-
-      const { text, confidence, blocks } = extractResult.data;
-      const ocrResult: OCRResult = {
-        id: generateId(),
-        screenshotId: screenshot.id,
-        extractedText: text,
-        processedAt: Date.now(),
-        confidence,
-        language: null,
-        blocks,
-      };
-
-      await this.resultDAO.insert(ocrResult);
-      return success(ocrResult);
-    } catch (error) {
-      return failure(error instanceof Error ? error : new Error('OCR processing failed'));
-    }
-  }
-
-  async getOCRResult(screenshotId: string): Promise<Result<OCRResult | null>> {
-    try {
-      const result = await this.resultDAO.getByScreenshotId(screenshotId);
-      return success(result);
-    } catch (error) {
-      return failure(error instanceof Error ? error : new Error('Failed to get OCR result'));
-    }
-  }
-
-  async batchProcess(screenshots: Screenshot[]): Promise<Result<number>> {
-    try {
-      this.processor.enqueue(screenshots);
-      return success(screenshots.length);
-    } catch (error) {
-      return failure(error instanceof Error ? error : new Error('Batch process failed'));
-    }
-  }
-
-  async getProcessedCount(): Promise<number> {
-    return this.resultDAO.getProcessedCount();
-  }
-
-  async getPendingCount(): Promise<number> {
-    try {
-      const response = await apiClient.get<{ success: boolean; data: Screenshot[] }>('/screenshots');
-      const screenshots = response.data || [];
-      return screenshots.filter((s) => !s.ocrText).length;
-    } catch {
-      return 0;
-    }
-  }
-}
-
-// ─── OCR Store ──────────────────────────────────────────────────────
-
-import { create } from 'zustand';
-
-interface OCRState {
-  isProcessing: boolean;
-  processedCount: number;
-  pendingCount: number;
-  currentScreenshotId: string | null;
-  error: string | null;
-
-  startBatchOCR: (screenshots: Screenshot[]) => Promise<void>;
-  getStats: () => Promise<void>;
-}
-
-const ocrRepository = new OCRRepositoryImpl();
-
-export const useOCRStore = create<OCRState>((set, get) => ({
-  isProcessing: false,
-  processedCount: 0,
-  pendingCount: 0,
-  currentScreenshotId: null,
-  error: null,
-
-  startBatchOCR: async (screenshots: Screenshot[]) => {
-    set({ isProcessing: true, error: null });
-    try {
-      await ocrRepository.batchProcess(screenshots);
-      await get().getStats();
-    } catch (error) {
-      set({ error: 'OCR processing failed' });
-    } finally {
-      set({ isProcessing: false });
-    }
-  },
-
-  getStats: async () => {
-    const processedCount = await ocrRepository.getProcessedCount();
-    const pendingCount = await ocrRepository.getPendingCount();
-    set({ processedCount, pendingCount });
-  },
-}));
