@@ -54,16 +54,22 @@ export function collections() {
  WHEN 'archived' THEN (SELECT count(*) FROM library WHERE is_archived=1)
  ELSE (SELECT count(*) FROM collection_items JOIN library l ON l.id=screenshot_id WHERE collection_id=c.id) END AS screenshotCount FROM collections c ORDER BY created_at`);
 }
-export function createFolder(name: string, icon?: string) {
-  const id = generateId();
-  run("INSERT INTO collections(id,name,type,icon,created_at,updated_at) VALUES(?,?,'user',?,?,?)", [
-    id,
-    name.trim(),
-    icon ?? null,
-    Date.now(),
-    Date.now(),
-  ]);
-  return collections().find((c) => c.id === id)!;
+export function createFolder(name: string, icon?: string, ids: string[] = []) {
+  return withTransaction(() => {
+    const id = generateId();
+    run(
+      "INSERT INTO collections(id,name,type,icon,created_at,updated_at) VALUES(?,?,'user',?,?,?)",
+      [id, name.trim(), icon ?? null, Date.now(), Date.now()],
+    );
+    for (const key of new Set(ids)) {
+      run('INSERT INTO collection_items(id,collection_id,screenshot_id) VALUES(?,?,?)', [
+        generateId(),
+        id,
+        key,
+      ]);
+    }
+    return collections().find((c) => c.id === id)!;
+  });
 }
 export function membership(id: string, ids: string[], add: boolean) {
   return withTransaction(() =>

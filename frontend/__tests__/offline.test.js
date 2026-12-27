@@ -1,7 +1,9 @@
 /* eslint-env jest,node */
 jest.mock('react-native-quick-sqlite', () => ({
   open: () => {
-    const db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(':memory:');
+    const db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(
+      global.testPath ?? ':memory:',
+    );
     return {
       execute(sql, args = []) {
         if (global.noFTS && sql.includes('fts_probe')) throw Error('missing module');
@@ -242,4 +244,26 @@ test('temporary photo loss hides OCR without destroying metadata', async () => {
   expect(stats().ocrProcessedCount).toBe(0);
   run('UPDATE screenshots SET available=1');
   expect(search('invoice')).toHaveLength(1);
+});
+test('folder and members commit together and survive a WAL reopen', async () => {
+  const fs = require('fs');
+  const dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'snap-test-'));
+  global.testPath = dir + '/db.sqlite';
+  try {
+    await initializeDatabase();
+    expect(rows('PRAGMA synchronous')[0].synchronous).toBe(2);
+    await dao.insertBatch([sample('7')]);
+    expect(() => createFolder('Failed', undefined, ['7', 'absent'])).toThrow();
+    const folder = createFolder('Saved', undefined, ['7']);
+    closeDatabase();
+    await initializeDatabase();
+    expect(rows("SELECT name FROM collections WHERE type='user'").map((x) => x.name)).toEqual([
+      'Saved',
+    ]);
+    expect(contents(folder.id, 1, 30).map((s) => s.id)).toEqual(['7']);
+  } finally {
+    closeDatabase();
+    delete global.testPath;
+    fs.rmSync(dir, { recursive: true });
+  }
 });

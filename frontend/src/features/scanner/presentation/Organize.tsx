@@ -107,9 +107,7 @@ export function Organize({ ids, done }: { ids: string[]; done: () => void }) {
                 {!!label && (
                   <>
                     {option('Tag with “' + label + '”', tag)}
-                    {option('Create folder and add', () =>
-                      membership(createFolder(label).id, ids, true),
-                    )}
+                    {option('Create folder and add', () => createFolder(label, undefined, ids))}
                     {option('Create category and assign', () =>
                       withTransaction(() => {
                         const id = generateId();

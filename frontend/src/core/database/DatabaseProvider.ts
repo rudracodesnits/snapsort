@@ -21,7 +21,7 @@ export const initializeDatabase = async (): Promise<QuickSQLiteConnection> => {
     db.execute('PRAGMA journal_mode = WAL;');
     db.execute('PRAGMA foreign_keys = ON;');
     db.execute('PRAGMA cache_size = -8000;'); // 8MB cache
-    db.execute('PRAGMA synchronous = NORMAL;');
+    db.execute('PRAGMA synchronous = FULL;');
 
     await runMigrations(db);
     // Probe the actual native library. Some Android builds omit FTS5.

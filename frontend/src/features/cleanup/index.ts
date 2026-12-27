@@ -58,14 +58,17 @@ export class StorageAnalyzer {
       if (items.length)
         recommendedDeletions.push({
           type,
-          reason: items.length + ' ' + reason,
+          reason:
+            items.length +
+            ' ' +
+            (items.length === 1 ? reason.replace('candidates', 'candidate') : reason),
           screenshotIds: items.map((i) => i.id),
           potentialSavingsBytes: items.reduce((sum, i) => sum + i.size_bytes, 0),
         });
     }
     recommend(
       'duplicate',
-      'exact copies',
+      'exact duplicate candidates',
       'is_duplicate=1 AND g.similarity_score=1 AND s.id<>g.representative_id AND g.representative_id IN (SELECT id FROM library)',
       [],
     );

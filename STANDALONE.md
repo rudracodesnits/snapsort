@@ -51,3 +51,7 @@ The development API remains optional on loopback only. See [progress](PROGRESS.m
 Synthetic screenshots only. These captures document individual steps during development.
 
 [Selected photos](docs/verification/limited.png) · [Text search](docs/verification/search.png) · [Details](docs/verification/detail.png) · [Android trash approval](docs/verification/systemtrash.png)
+
+[Upgraded dashboard](docs/verification/upgrade.png) · [Pixel and exact matches](docs/verification/verifiedmatches.png) · [Background comparison in dark mode](docs/verification/background.png) · [Folder after app restart](docs/verification/persisted.png)
+
+[After emulator restart](docs/verification/restart.png) · [Final folder after force-stop](docs/verification/lastfolder.png)

@@ -18,4 +18,37 @@ Added API 23+ Keystore wrapping for the per-install MMKV key, migration of prefe
 
 Final one-worker Gradle run passed :app:assembleRelease, :app:assembleDebug, :app:test (no native unit test sources) and :app:lint (0 errors and 14 warnings). Frontend typecheck, ESLint and Jest 9/9 passed. Latest 10k host run measured 617 ms insertion with FTS indexing, 7 ms search, 14 ms final page. apksigner verified the release APK. The bundle contains assets/index.android.bundle, Hermes and ML Kit models. The merged manifest has no INTERNET or broad write permission.
 
-APK at frontend/android/app/build/outputs/apk/release/app-release.apk, SHA-256 b0daedcccfc7a0fbfbf98d93e7d4f6f514f793d4fdc3ff720989c207add6bda3.
+Earlier candidate superseded by the final artifact below.
+
+## Emulator regression and durable writes
+
+Reinstalled the schema-v3 candidate over the earlier standalone APK. Verified no active default network, airplane mode and no ADB reverse mappings. Six indexed screenshots survived upgrade after one approved synthetic trash operation. Added a new synthetic copy. On the seven screenshots, the revised matcher returned one exact pair and one resized/recompressed pair, with zero false positive and zero missed pairs on this small fixture. The camera control remained excluded. Tested preview and double-tap zoom. A forced JobScheduler run (4421) with indexing and comparisons enabled discovered an additional synthetic copy while the app was backgrounded. Verified dark mode, favorite, custom collection and membership after an app force-stop. No ReactNativeJS or AndroidRuntime errors were observed in the filtered logs.
+
+One earlier folder did not survive the first emulator shutdown plus upgrade. Changed WAL to FULL synchronization and made folder creation with selected items transactional. Added a disk-backed reopen and rollback test. Typecheck, ESLint and 10/10 Jest tests passed. Last host test measured 483 ms to insert/index 10k rows, 6 ms for one search and 11 ms for the final page. Results are single-run host timings, excluding image work.
+
+## Final build and estimates
+
+`frontend/android/app/build/outputs/apk/release/app-release.apk` · 50,170,389 bytes · SHA-256 `a85df9080931b8f0b0b35f8f1509e838f547479d93051aba22343cb632a8690d`. Rebuilt after the durability changes. Debug and release assembly, app test task and lint passed. Signature verified and the merged release manifest excludes INTERNET. Bundled JS is 2,182,068 bytes.
+
+These estimates reflect the master request and observed coverage. They are judgments, not test pass rates. Emulator observations span incremental builds. No physical phone was tested.
+
+| Area | Estimate | Basis and gaps |
+| --- | ---: | --- |
+| Offline operation | 90% | Airplane-mode launch, SQLite and bundled recognition verified. Legacy server migration is manual. |
+| Scanner | 78% | Denial, selected and full access, incremental import observed. OEMs and high-volume scanning untested. |
+| OCR | 77% | Latin extraction verified, cache and changed rows unit-tested. Devanagari bundled but not evaluated. |
+| Categorization | 70% | Eleven labels, corrections, rules, custom categories and tests. No broad accuracy corpus. |
+| Duplicates | 72% | Verified exact and resized fixtures after correction. Large and ambiguous groups need more coverage. |
+| Search | 72% | Offline search and highlights observed. FTS and fallback unit-tested. Limited typo and date support. |
+| Cleanup | 75% | Android approve and deny verified. Review excludes protected candidates. Blur detection and actual freed-space measurement missing. |
+| Collections | 70% | Favorite, folder and membership tested. One unresolved earlier shutdown observation. |
+| UI | 68% | Light and dark screens, labeled tabs and zoom tested. Incomplete gesture and accessibility coverage. |
+| Performance | 55% | Host 10k tests plus small emulator fixture. Device profiling outstanding. |
+| Privacy | 73% | No network permission, protected settings and backup exclusions. Private SQLite without independent encryption. |
+| Testing | 55% | Ten automated cases plus one emulator profile. No instrumentation suite or hardware matrix. |
+| Overall engineering | 70% | Core workflows operate. Secondary features, recovery and scale testing remain. |
+| Production readiness | 40% | Test signing, SDK, policy review, hardware testing and quality gates remain. |
+
+Final smoke test on emulator-5572 with airplane mode on, no active default network. After a synchronized emulator shutdown and reboot the Purchases folder, membership and favorite were present. Installed the final APK with adb install -r and observed cold activity start in 305 ms. Created Offline with a photo in one transaction and opened that photo in the folder after force-stop and restart. No errors in the filtered ReactNativeJS and AndroidRuntime logs. The temporary emulator was stopped and its synthetic disk removed. No real device was used.
+
+The existing readme.md and localhost client edits remain in the working tree to avoid including pre-existing edits in the implementation commits. STANDALONE.md is the current installation reference. The tracked TypeScript incremental cache was regenerated during checks. The pre-existing backend database change remains untouched.
