@@ -25,6 +25,8 @@ class LibraryModule(private val context: ReactApplicationContext) : ReactContext
     private val resolver = context.contentResolver
     private val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
     private var pending: Promise? = null
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    fun preferenceKey(): String? = if (Build.VERSION.SDK_INT >= 23) PreferenceKey.load(context) else null
 
     init {
         context.addActivityEventListener(object: BaseActivityEventListener() {

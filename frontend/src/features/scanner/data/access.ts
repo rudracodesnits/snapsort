@@ -20,13 +20,16 @@ export async function reconcile() {
   const grant = await access();
   const visible = new Set<string>(grant === 'none' ? [] : await media.visible());
   if ((await access()) !== grant) return;
+  let changed = false;
   withTransaction(() => {
     for (const item of rows<{ id: string; uri: string; available: number }>(
       'SELECT id,uri,available FROM screenshots',
     )) {
       const available = Number(visible.has(item.uri.split('/').pop()!));
-      if (available !== item.available)
+      if (available !== item.available) {
+        changed = true;
         run('UPDATE screenshots SET available=? WHERE id=?', [available, item.id]);
+      }
     }
     // A hidden keeper must never leave the last visible copy eligible for cleanup.
     run(
@@ -36,4 +39,5 @@ export async function reconcile() {
       'UPDATE screenshots SET is_duplicate=0 WHERE duplicate_group_id IS NULL AND is_duplicate=1',
     );
   });
+  return changed;
 }

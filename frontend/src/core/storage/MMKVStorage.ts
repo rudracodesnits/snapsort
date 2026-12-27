@@ -3,15 +3,32 @@
  * Type-safe key-value storage with serialization
  */
 
+import { NativeModules } from 'react-native';
 import { MMKV } from 'react-native-mmkv';
 import { AppSettings } from '@core/types';
 import { STORAGE_KEYS } from '@core/constants';
 
-/** Global MMKV instance */
-const storage = new MMKV({
-  id: 'snapsort-storage',
-  encryptionKey: 'snapsort-secure-key-2024',
-});
+function openPreferences() {
+  const key: string | null = NativeModules.LocalLibrary.preferenceKey();
+  // Keep the old namespace readable for upgrades. Never open it with the new key.
+  const legacy = () =>
+    new MMKV({ id: 'snapsort-storage', encryptionKey: 'snapsort-secure-key-2024' });
+  if (!key) return legacy();
+  const current = new MMKV({ id: 'snapsort-settings-v2', encryptionKey: key });
+  if (!current.contains('migrated')) {
+    const previous = legacy();
+    for (const name of [STORAGE_KEYS.SETTINGS, STORAGE_KEYS.SEARCH_HISTORY]) {
+      const value = previous.getString(name);
+      if (value !== undefined) {
+        current.set(name, value);
+        if (current.getString(name) === value) previous.delete(name);
+      }
+    }
+    current.set('migrated', true);
+  }
+  return current;
+}
+const storage = openPreferences();
 
 /**
  * Type-safe MMKV storage wrapper

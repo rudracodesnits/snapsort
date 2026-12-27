@@ -4,6 +4,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { useSearchStore } from '../features/search';
+import { useHomeStore } from '../features/home/presentation/HomeStore';
 import { useScannerStore } from '../features/scanner/presentation/ScannerStore';
 import { useSettingsStore } from '../features/settings/presentation/SettingsStore';
 import { access, reconcile, media } from '../features/scanner/data/access';
@@ -33,13 +35,24 @@ export const App: React.FC = () => {
       .schedule(!!background && ready, chargingOnly ?? true, batterySaver ?? true)
       .catch(() => undefined);
   }, [ready, background, chargingOnly, batterySaver]);
+  const [libraryVersion, refreshLibrary] = useState(0);
   const [dbInitialized, setDbInitialized] = useState(false);
 
   useEffect(() => {
     if (!ready || !dbInitialized) return;
     const resume = async () => {
       const { autoScan } = useSettingsStore.getState().settings;
-      if (autoScan && (await access()) !== 'none') await useScannerStore.getState().startScan(true);
+      const grant = await access();
+      if (grant !== 'full') {
+        const changed = await reconcile();
+        useSearchStore.getState().clearSearch();
+        useScannerStore.getState().clearSelection();
+        await useScannerStore.getState().loadScreenshots();
+        await useHomeStore.getState().loadHomeData();
+        if (changed) refreshLibrary((v) => v + 1);
+        if (grant === 'none') return;
+      }
+      if (autoScan) await useScannerStore.getState().startScan(true);
       else {
         await reconcile();
         await useScannerStore.getState().loadScreenshots();
@@ -81,7 +94,7 @@ export const App: React.FC = () => {
       ) : (
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>
-            <RootNavigator />
+            <RootNavigator key={libraryVersion} />
           </ThemeProvider>
         </QueryClientProvider>
       )}
