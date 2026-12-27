@@ -4,7 +4,7 @@
  */
 
 import { create } from 'zustand';
-import { apiClient } from '@core/api';
+import {localSearch} from './local'
 import { SearchResult, SearchQuery, Result, CategorySlug } from '@core/types';
 import { SEARCH, CATEGORIES } from '@core/constants';
 import { success, failure } from '@core/utils';
@@ -52,7 +52,7 @@ export class SearchEngine {
 
       // Check if query matches category keywords
       for (const keyword of config.keywords) {
-        if (lowerQuery.includes(keyword.toLowerCase())) {
+        if (lowerQuery.split(/\s+/).includes(keyword.toLowerCase())) {
           intentKeywords.push(keyword);
           if (!categoryFilter) {
             categoryFilter = slug as CategorySlug;
@@ -69,32 +69,9 @@ export class SearchEngine {
     return { textQuery, categoryFilter, intentKeywords };
   }
 
-  /**
-   * Execute a search against the backend search endpoint with parsed intent filters
-   */
-  async search(query: SearchQuery): Promise<SearchResult[]> {
-    try {
-      const parsed = this.parseQuery(query.text);
-      const effectiveQuery = parsed.textQuery || query.text.trim();
-      const effectiveCategory = query.categoryFilter ?? parsed.categoryFilter ?? undefined;
-
-      const response = await apiClient.get<{ success: boolean; data: SearchResult[] }>('/search', {
-        q: effectiveQuery,
-        category: effectiveCategory,
-        isFavorite: query.isFavorite ?? undefined,
-        limit: query.limit,
-      });
-      const results = response.data || [];
-
-      return results.map((r) => ({
-        ...r,
-        matchedCategory: r.matchedCategory ?? effectiveCategory ?? null,
-        highlightRanges: this.getHighlightRanges(r.screenshot.ocrText || '', effectiveQuery),
-      }));
-    } catch (error) {
-      console.error('[SearchEngine] Search failed:', error);
-      return [];
-    }
+  async search(query:SearchQuery):Promise<SearchResult[]>{
+   const parsed=this.parseQuery(query.text)
+   return localSearch(query,parsed.textQuery,parsed.categoryFilter)
   }
 
   /**
@@ -122,27 +99,6 @@ export class SearchEngine {
     return suggestions.slice(0, SEARCH.MAX_SUGGESTIONS);
   }
 
-  private getHighlightRanges(
-    text: string,
-    query: string,
-  ): Array<{ start: number; end: number }> {
-    const ranges: Array<{ start: number; end: number }> = [];
-    const lowerText = text.toLowerCase();
-    const lowerQuery = query.toLowerCase();
-    const words = lowerQuery.split(/\s+/);
-
-    for (const word of words) {
-      let startIndex = 0;
-      while (startIndex < lowerText.length) {
-        const index = lowerText.indexOf(word, startIndex);
-        if (index === -1) break;
-        ranges.push({ start: index, end: index + word.length });
-        startIndex = index + 1;
-      }
-    }
-
-    return ranges;
-  }
 }
 
 // ─── Search Repository ──────────────────────────────────────────────
@@ -196,7 +152,7 @@ interface SearchState {
   hasSearched: boolean;
 
   setQuery: (query: string) => void;
-  performSearch: () => Promise<void>;
+  performSearch: (more?:boolean) => Promise<void>;
   loadSuggestions: (partial: string) => Promise<void>;
   loadRecentSearches: () => void;
   clearSearch: () => void;
@@ -213,9 +169,10 @@ export const useSearchStore = create<SearchState>((set, get) => ({
   isSearching: false,
   hasSearched: false,
 
-  setQuery: (query: string) => set({ query }),
+  setQuery: (query: string) => set({ query,results:[],hasSearched:false }),
 
-  performSearch: async () => {
+  performSearch: async (more=false) => {
+    if(more&&get().isSearching)return
     const { query } = get();
     if (query.trim().length < SEARCH.MIN_QUERY_LENGTH) return;
 
@@ -229,14 +186,14 @@ export const useSearchStore = create<SearchState>((set, get) => ({
       sortBy: 'relevance',
       sortOrder: 'desc',
       limit: SEARCH.RESULTS_PAGE_SIZE,
-      offset: 0,
+      offset:more?get().results.length:0,
     };
 
     const result = await searchRepository.search(searchQuery);
 
     if (result.success) {
-      set({ results: result.data });
-      searchRepository.addToHistory(query);
+      if(query===get().query)set({results:more?[...get().results,...result.data]:result.data})
+      if(!more&&!/[0-9@]|otp|password|pin\b/i.test(query))searchRepository.addToHistory(query);
     }
 
     set({ isSearching: false });

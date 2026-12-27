@@ -1,9 +1,10 @@
+import {useFocusEffect} from '@react-navigation/native'
 /**
  * SnapSort AI — Home Dashboard Screen
  * Premium dashboard: smart greeting, search trigger, stats row, quick actions, recent screenshots
  */
 
-import React, { useEffect, useCallback, useMemo } from 'react';
+import React, {  useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -38,7 +39,7 @@ import {
   ProgressRing,
 } from '@shared/components';
 import { useHomeStore } from './HomeStore';
-import { useScannerStore } from '../../scanner/presentation/ScannerStore';
+import { cancelScan,useScannerStore } from '../../scanner/presentation/ScannerStore';
 import { RootStackParamList, MainTabParamList } from '../../../app/navigation/types';
 import { Screenshot } from '@core/types';
 
@@ -65,9 +66,9 @@ export const HomeScreen: React.FC = () => {
 
   const greeting = useMemo(() => getGreeting(), []);
 
-  useEffect(() => {
+  useFocusEffect(React.useCallback(() => {
     loadHomeData();
-  }, [loadHomeData]);
+  }, [loadHomeData]));
 
   const handleRefresh = useCallback(async () => {
     await loadHomeData();
@@ -267,9 +268,9 @@ export const HomeScreen: React.FC = () => {
                   </Svg>
                 </View>
                 <View style={styles.suggestionText}>
-                  <TitleSmall style={{ fontWeight: '600' }}>AI Suggestion</TitleSmall>
+                  <TitleSmall style={{ fontWeight: '600' }}>Review inbox</TitleSmall>
                   <BodySmall color={theme.colors.onSurfaceVariant}>
-                    {stats.uncategorizedCount} screenshots haven't been categorized yet
+                    {stats.uncategorizedCount} screenshots await classification
                   </BodySmall>
                 </View>
               </View>
@@ -360,7 +361,7 @@ export const HomeScreen: React.FC = () => {
       {/* Quick Scan FAB */}
       {scanProgress.isScanning ? (
         <FloatingActionButton
-          onPress={() => {}}
+          onPress={()=>cancelScan()}
           icon={
             <ProgressRing
               progress={

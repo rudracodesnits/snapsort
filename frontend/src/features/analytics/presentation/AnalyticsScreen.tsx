@@ -173,13 +173,19 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
           </SurfaceCard>
         </Animated.View>
 
+        <SurfaceCard elevation={1} padding={14}>
+         <Overline>Storage by month captured</Overline>
+         {stats.monthly.map(m=><View key={m.month} style={styles.categoryRow}><LabelMedium style={{flex:1}}>{m.month}</LabelMedium><BodySmall>{formatBytes(m.bytes)}</BodySmall></View>)}
+         <BodySmall>{stats.groupCount} duplicate groups · {formatBytes(stats.removedBytes)} moved to trash</BodySmall>
+         <BodySmall>Trash may still use device space.</BodySmall>
+        </SurfaceCard>
         {/* ── Category breakdown ── */}
         <Animated.View entering={FadeInDown.delay(320).springify()}>
           <Overline color={theme.colors.onSurfaceVariant} style={styles.sectionLabel}>
             Category Breakdown
           </Overline>
           <SurfaceCard elevation={1} padding={14}>
-            {Object.keys(stats.categoryDistribution).length === 0 ? (
+            {!stats.totalScreenshots ? (
               <EmptyState
                 variant="no-results"
                 title="No Data"
@@ -200,7 +206,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
                       <View key={slug} style={styles.categoryRow}>
                         <View style={[styles.catDot, { backgroundColor: config.color }]} />
                         <LabelMedium color={theme.colors.onSurface} style={{ flex: 1 }}>
-                          {config.name}
+                          {stats.breakdown.find(b=>b.slug===slug)?.name??config.name} · {formatBytes(stats.breakdown.find(b=>b.slug===slug)?.bytes??0)}
                         </LabelMedium>
                         <BodySmall color={theme.colors.onSurfaceVariant}>
                           {count.toLocaleString()}

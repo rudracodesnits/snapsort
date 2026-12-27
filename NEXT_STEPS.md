@@ -1,1 +1,1 @@
-Implement FTS search, editing, bulk actions and tests. Rebuild and test offline.
+Verify final APK, emulator launch, offline media flows, lint and documentation.

@@ -3,6 +3,12 @@
  * Full resolution display, metadata, OCR text, and deletion/favoriting actions
  */
 
+import {Organize} from './Organize'
+import {entities} from '../data/entities'
+import {ScreenshotDAO} from '../data/ScreenshotDAO'
+import {saveText,useOCR} from '../../ocr'
+import {rows} from '@core/database/library'
+import {Share,Text,TextInput,Linking,Alert,Modal} from 'react-native'
 import React, { useState, useCallback } from 'react';
 import {
   View,
@@ -47,6 +53,12 @@ export const ScreenshotDetailScreen: React.FC<ScreenshotDetailScreenProps> = ({
   const { toggleFavorite, toggleArchive, loadScreenshots } = useScannerStore();
 
   const [screenshot, setScreenshot] = useState<Screenshot>(initialScreenshot);
+  const [edit,setEdit]=useState<string|null>(null)
+  const [zoom,setZoom]=useState(false)
+  const done=useOCR(s=>s.done)
+  const refresh=useCallback(async()=>{const photo=await new ScreenshotDAO().getById(initialScreenshot.id);if(photo)setScreenshot(photo)},[initialScreenshot.id])
+  React.useEffect(()=>{void refresh()},[refresh,done])
+  const labels=rows<{name:string}>('SELECT name FROM categories WHERE id=? UNION SELECT name FROM tags JOIN screenshot_tags ON tags.id=tag_id WHERE screenshot_id=?',[screenshot.categoryId,screenshot.id])
   const scrollY = useSharedValue(0);
 
   const [toastVisible, setToastVisible] = useState(false);
@@ -125,7 +137,8 @@ export const ScreenshotDetailScreen: React.FC<ScreenshotDetailScreenProps> = ({
       >
         {/* Full Image Preview */}
         <View style={[styles.imageCard, { backgroundColor: theme.colors.surfaceVariant }]}>
-          <Image source={{ uri: screenshot.uri }} style={styles.mainImage} />
+          <Pressable style={{flex:1}} onPress={()=>setZoom(true)}><Image resizeMode="contain" source={{ uri: screenshot.uri }} style={styles.mainImage} /></Pressable>
+          <Modal visible={zoom} onRequestClose={()=>setZoom(false)}><Pressable style={{flex:1,backgroundColor:'black'}} onPress={()=>setZoom(false)}><Image resizeMode="contain" source={{uri:screenshot.uri}} style={{flex:1}}/></Pressable></Modal>
         </View>
 
         {/* Toolbar actions */}
@@ -199,17 +212,28 @@ export const ScreenshotDetailScreen: React.FC<ScreenshotDetailScreenProps> = ({
           </Pressable>
         </View>
 
+        <Organize ids={[screenshot.id]} done={()=>{void refresh();void loadScreenshots()}}/>
+        <BodyMedium>{labels.map(l=>l.name).join(' · ')}</BodyMedium>
+        {!!screenshot.ocrText&&/otp|password|verification|upi|aadhaar|account number|@/i.test(screenshot.ocrText)&&<LabelMedium color={theme.colors.error}>May contain sensitive information. Check before sharing.</LabelMedium>}
         {/* OCR Text Card */}
         <SurfaceCard style={styles.textCard} elevation={1}>
           <View style={styles.cardHeader}>
             <Overline color={theme.colors.onSurfaceVariant}>Extracted Text</Overline>
-            {screenshot.ocrText && (
+            {!!screenshot.ocrText && (
               <Button onPress={copyToClipboard} variant="text" size="small" title="Copy" />
             )}
           </View>
-          <BodyMedium style={[styles.ocrText, { color: theme.colors.onSurface }]}>
-            {screenshot.ocrText || 'No text extracted from this screenshot yet.'}
-          </BodyMedium>
+          {edit===null?<Text selectable style={[styles.ocrText,{color:theme.colors.onSurface}]}>{screenshot.ocrText||'No text extracted yet.'}</Text>:<TextInput multiline value={edit} onChangeText={setEdit} style={{color:theme.colors.onSurface}}/>}
+          <View style={{flexDirection:'row',flexWrap:'wrap'}}>
+          {edit===null?<Button variant="text" title="Edit text" onPress={()=>setEdit(screenshot.ocrText??'')}/>:<>
+          <Button title="Save" onPress={()=>{saveText(screenshot.id,edit,true);setEdit(null);void refresh()}}/>
+          <Button variant="text" title="Cancel" onPress={()=>setEdit(null)}/></>}
+          {!!screenshot.ocrText&&<Button variant="text" title="Share text" onPress={()=>void Share.share({message:screenshot.ocrText!})}/>}
+          </View>
+          {entities(screenshot.ocrText??'').map(action=><Pressable key={action.label+action.value} style={{paddingVertical:10}} onPress={()=>{
+            if(action.url)Alert.alert('Open external app?',action.url,[{text:'Cancel'},{text:'Open',onPress:()=>Linking.openURL(action.url!).catch(()=>showToast('No app available','warning'))}])
+            else{Clipboard.setString(action.value);showToast('Copied')}
+          }}><LabelMedium color={theme.colors.primary}>{action.label} · {action.value}</LabelMedium></Pressable>)}
         </SurfaceCard>
 
         {/* Metadata breakdown */}

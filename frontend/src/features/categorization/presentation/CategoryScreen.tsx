@@ -1,9 +1,10 @@
+import {useFocusEffect} from '@react-navigation/native'
 /**
  * SnapSort AI — Category Screen
  * Grid view of all categories with improved visual hierarchy and progress indicators
  */
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback } from 'react';
 import { View, StyleSheet, ScrollView, StatusBar } from 'react-native';
 import Animated, {
   FadeInDown,
@@ -36,10 +37,10 @@ const AnimatedProgressBar: React.FC<{
 }> = ({ targetWidth, color, delay = 0 }) => {
   const widthVal = useSharedValue(0);
 
-  useEffect(() => {
+  useFocusEffect(React.useCallback(() => {
     widthVal.value = 0;
     widthVal.value = withDelay(delay, withTiming(targetWidth, { duration: 700 }));
-  }, [targetWidth, delay, widthVal]);
+  }, [targetWidth, delay, widthVal]));
 
   const animatedStyle = useAnimatedStyle(() => ({
     width: `${widthVal.value}%`,
@@ -60,9 +61,7 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = () => {
   const insets = useSafeAreaInsets();
   const { categories, isLoading, loadCategories } = useCategorizationStore();
 
-  useEffect(() => {
-    loadCategories();
-  }, [loadCategories]);
+  useFocusEffect(useCallback(()=>{void loadCategories()},[loadCategories]));
 
   const totalScreenshots = categories.reduce(
     (sum: number, cat: Category) => sum + cat.screenshotCount,

@@ -21,13 +21,16 @@ export function stats(){
  FROM library s LEFT JOIN duplicate_groups g ON g.id=s.duplicate_group_id`)[0]
  const categoryDistribution:Record<string,number>={}
  for(const c of categories())categoryDistribution[c.slug]=c.screenshotCount
- return {totalScreenshots:r.totalScreenshots,totalSizeBytes:r.totalSizeBytes,duplicateCount:r.duplicateCount,duplicateSizeBytes:r.duplicateSizeBytes,ocrProcessedCount:r.ocrProcessedCount,ocrPendingCount:r.totalScreenshots-r.ocrProcessedCount,removedBytes:r.removedBytes,categoryDistribution}
+ const monthly=rows<{month:string;bytes:number}>("SELECT strftime('%Y-%m',created_at/1000,'unixepoch','localtime') AS month,sum(size_bytes) AS bytes FROM library GROUP BY month ORDER BY month DESC LIMIT 6")
+ const breakdown=rows<{slug:string;name:string;bytes:number}>("SELECT c.slug,c.name,sum(size_bytes) AS bytes FROM library s JOIN categories c ON c.id=coalesce(s.category_id,'cat_uncat') GROUP BY c.id")
+ const groupCount=rows<{n:number}>('SELECT count(*) AS n FROM (SELECT duplicate_group_id FROM library WHERE is_duplicate=1 GROUP BY duplicate_group_id HAVING count(*)>1)')[0].n
+ return {monthly,breakdown,groupCount,totalScreenshots:r.totalScreenshots,totalSizeBytes:r.totalSizeBytes,duplicateCount:r.duplicateCount,duplicateSizeBytes:r.duplicateSizeBytes,ocrProcessedCount:r.ocrProcessedCount,ocrPendingCount:r.totalScreenshots-r.ocrProcessedCount,removedBytes:r.removedBytes,categoryDistribution}
 }
 export function collections(){
- return rows<Collection>(`SELECT c.*,created_at AS createdAt,updated_at AS updatedAt,cover_image_uri AS coverImageUri,
+ return rows<Collection>(`SELECT c.*,created_at AS createdAt,updated_at AS updatedAt,CASE WHEN cover_image_uri IN (SELECT uri FROM library) THEN cover_image_uri END AS coverImageUri,
  CASE c.type WHEN 'favorites' THEN (SELECT count(*) FROM library WHERE is_favorite=1)
  WHEN 'archived' THEN (SELECT count(*) FROM library WHERE is_archived=1)
- ELSE (SELECT count(*) FROM collection_items WHERE collection_id=c.id) END AS screenshotCount FROM collections c ORDER BY created_at`)
+ ELSE (SELECT count(*) FROM collection_items JOIN library l ON l.id=screenshot_id WHERE collection_id=c.id) END AS screenshotCount FROM collections c ORDER BY created_at`)
 }
 export function createFolder(name:string,icon?:string){
  const id=generateId()

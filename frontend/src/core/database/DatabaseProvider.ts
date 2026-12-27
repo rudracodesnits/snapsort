@@ -103,7 +103,7 @@ const runMigrations = async (database: QuickSQLiteConnection): Promise<void> => 
   const currentVersion = result.rows?.item(0)?.version ?? 0;
 
   const migrations = getMigrations();
-  if (currentVersion > 2) throw new Error('Newer database version');
+  if (currentVersion > DATABASE.VERSION) throw new Error('Newer database version');
   
 
   for (const migration of migrations) {

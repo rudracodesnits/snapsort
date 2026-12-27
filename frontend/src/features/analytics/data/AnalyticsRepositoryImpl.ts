@@ -7,6 +7,10 @@ export interface CategoryDistribution {
 }
 
 export interface AnalyticsStats {
+  monthly:{month:string;bytes:number}[]
+  breakdown:{slug:string;name:string;bytes:number}[]
+  groupCount:number
+  removedBytes:number
   totalScreenshots: number;
   totalSizeBytes: number;
   duplicateCount: number;

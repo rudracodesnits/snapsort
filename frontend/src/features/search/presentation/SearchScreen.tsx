@@ -3,6 +3,7 @@
  * Redesigned search with improved suggestion chips, history, and result cards
  */
 
+import {Text} from 'react-native'
 import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   View,
@@ -72,6 +73,7 @@ export const SearchScreen: React.FC = () => {
   const debouncedSuggestions = useDebouncedCallback((q: string) => {
     if (q.length >= 2) {
       loadSuggestions(q);
+      if(useSearchStore.getState().query===q&&!useSearchStore.getState().hasSearched)void performSearch()
     }
   }, 300);
 
@@ -102,7 +104,7 @@ export const SearchScreen: React.FC = () => {
   const renderSearchResult = useCallback(
     ({ item, index }: { item: SearchResult; index: number }) => (
       <Animated.View
-        entering={FadeInDown.delay(index * 45).duration(280)}
+        entering={FadeInDown.delay(Math.min(index,5) * 45).duration(280)}
         style={{ marginBottom: 10 }}
       >
         <SurfaceCard
@@ -124,7 +126,7 @@ export const SearchScreen: React.FC = () => {
               <TitleSmall numberOfLines={1}>{item.screenshot.filename}</TitleSmall>
               {item.matchedText && (
                 <BodySmall color={theme.colors.onSurfaceVariant} numberOfLines={2}>
-                  {item.matchedText}
+                  {item.highlightRanges.length?<>{item.matchedText.slice(0,item.highlightRanges[0].start)}<Text style={{fontWeight:'bold',color:theme.colors.primary}}>{item.matchedText.slice(item.highlightRanges[0].start,item.highlightRanges[0].end)}</Text>{item.matchedText.slice(item.highlightRanges[0].end)}</>:item.matchedText}
                 </BodySmall>
               )}
               <View style={styles.resultMeta}>
@@ -272,6 +274,8 @@ export const SearchScreen: React.FC = () => {
         />
       </View>
 
+      <View style={{flexDirection:'row',justifyContent:'space-evenly',paddingBottom:12}}>
+      {['Favorites','Large','Duplicates','Last week'].map(term=><Pressable key={term} onPress={()=>handleSubmit(term)} style={{backgroundColor:theme.colors.surfaceVariant,borderRadius:16,padding:8}}><LabelSmall>{term}</LabelSmall></Pressable>)}</View>
       {/* Inline autocomplete suggestions */}
       {suggestions.length > 0 && query.length >= 2 && !hasSearched && (
         <View
@@ -310,6 +314,7 @@ export const SearchScreen: React.FC = () => {
 
       <FlatList
         data={hasSearched ? results : []}
+        onEndReached={()=>{if(results.length&&results.length%20===0)void performSearch(true)}}
         renderItem={renderSearchResult}
         keyExtractor={(item) => item.screenshot.id}
         ListHeaderComponent={renderHeader}

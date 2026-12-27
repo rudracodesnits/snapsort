@@ -1,3 +1,4 @@
+import {useFocusEffect} from '@react-navigation/native'
 /**
  * SnapSort AI — Duplicates Screen
  * Groups of similar screenshots with perceptual similarity scores and cleanup actions
@@ -85,9 +86,9 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
     }
   }, []);
 
-  useEffect(() => {
+  useFocusEffect(React.useCallback(() => {
     loadDuplicateGroups();
-  }, [loadDuplicateGroups]);
+  }, [loadDuplicateGroups]));
 
   useEffect(() => {
     if (duplicateGroups.length > 0) {

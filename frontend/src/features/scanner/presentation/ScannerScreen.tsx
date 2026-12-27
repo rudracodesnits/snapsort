@@ -1,9 +1,10 @@
+import {useFocusEffect} from '@react-navigation/native'
 /**
  * SnapSort AI — Scanner (Gallery) Screen
  * Redesigned gallery with cleaner header, better selection toolbar, and improved states
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback,  useMemo, useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -41,6 +42,7 @@ import {
   Toast,
   GlassCard,
 } from '@shared/components';
+import {Organize} from './Organize'
 import {useOCR} from '../../ocr'
 import {membership} from '@core/database/library'
 import { cancelScan,useScannerStore } from './ScannerStore';
@@ -97,9 +99,9 @@ export const ScannerScreen: React.FC = () => {
     if(count)showToast(`Moved ${count} to trash`,'success')
   },[deleteSelected,showToast])
 
-  useEffect(() => {
+  useFocusEffect(React.useCallback(() => {
     loadScreenshots(1);
-  }, [loadScreenshots]);
+  }, [loadScreenshots]));
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -163,7 +165,7 @@ export const ScannerScreen: React.FC = () => {
         </Pressable>
       );
     }
-    return null;
+    return <Pressable onPress={()=>{const store=useScannerStore.getState();store.setFilters({sortBy:store.currentFilters.sortBy==='size'?'created_at':'size'})}}><LabelMedium color={theme.colors.primary}>Sort ↕</LabelMedium></Pressable>
   }, [isSelectionMode, clearSelection, theme.colors.primary]);
 
   const renderScanFAB = () => {
@@ -226,10 +228,11 @@ export const ScannerScreen: React.FC = () => {
                   <View style={styles.scanningText}>
                     <TitleSmall style={{ fontWeight: '600' }}>Analyzing Gallery</TitleSmall>
                     <BodySmall color={theme.colors.onSurfaceVariant}>
-                      Batch {scanProgress.currentBatch} · Tap the ring below to stop
+                      Batch {scanProgress.currentBatch} · Tap Stop to pause
                     </BodySmall>
                   </View>
                 </View>
+                <Pressable onPress={cancelScan}><TitleSmall color={theme.colors.primary}>Stop</TitleSmall></Pressable>
                 <View style={[styles.scanningStats, { borderTopColor: theme.colors.outlineVariant }]}>
                   <View style={styles.statItem}>
                     <Overline color={theme.colors.onSurfaceVariant}>Found</Overline>
@@ -314,6 +317,7 @@ export const ScannerScreen: React.FC = () => {
             {selectedIds.size} selected
           </TitleSmall>
           <View style={styles.selectionActions}>
+            <Organize ids={Array.from(selectedIds)} done={()=>{clearSelection();void loadScreenshots()}}/>
             {/* Favorite */}
             <Pressable
               onPress={() => {

@@ -5,7 +5,7 @@
 /** Database configuration */
 export const DATABASE = {
   NAME: 'snapsort.db',
-  VERSION: 1,
+  VERSION: 2,
 } as const;
 
 /** MMKV storage keys */
@@ -161,12 +161,6 @@ export const CATEGORIES = {
   },
 } as const;
 
-/** API configuration */
-export const API = {
-  BASE_URL: __DEV__ ? 'http://localhost:3000/api' : 'https://api.snapsort.ai/api',
-  TIMEOUT: 30000,
-  RETRY_COUNT: 3,
-} as const;
 
 // Ensure __DEV__ is declared for TypeScript
 declare const __DEV__: boolean;

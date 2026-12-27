@@ -1,9 +1,10 @@
+import {useFocusEffect} from '@react-navigation/native'
 /**
  * SnapSort AI — Cleanup Dashboard Screen
  * Storage usage visualization and cleanup recommendations with cleaner hierarchy
  */
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { View, StyleSheet, ScrollView, StatusBar } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -37,9 +38,9 @@ export const CleanupScreen: React.FC = () => {
     executeFullCleanup,
   } = useCleanupStore();
 
-  useEffect(() => {
+  useFocusEffect(React.useCallback(() => {
     loadStats();
-  }, [loadStats]);
+  }, [loadStats]));
 
   const getRecommendationConfig = (type: RecommendedDeletion['type']) => {
     switch (type) {

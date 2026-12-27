@@ -1,9 +1,10 @@
+import {useFocusEffect} from '@react-navigation/native'
 /**
  * SnapSort AI — Collection Detail Screen
  * Lists screenshots in a specific collection, with options to remove or favorite items
  */
 
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback,  useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -68,11 +69,11 @@ export const CollectionDetailScreen: React.FC<CollectionDetailScreenProps> = ({
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [isSelectionMode, setIsSelectionMode] = React.useState(false);
 
-  useEffect(() => {
+  useFocusEffect(React.useCallback(() => {
     loadCollectionScreenshots(collection.id, 1);
     setSelectedIds(new Set());
     setIsSelectionMode(false);
-  }, [collection.id, loadCollectionScreenshots]);
+  }, [collection.id, loadCollectionScreenshots]));
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -219,7 +220,7 @@ export const CollectionDetailScreen: React.FC<CollectionDetailScreenProps> = ({
           estimatedItemSize={ITEM_HEIGHT}
           onScroll={scrollHandler}
           scrollEventThrottle={16}
-          onEndReached={() => {}}
+          onEndReached={()=>{const n=collectionScreenshots.length;if(!isLoading&&n&&n%30===0)void loadCollectionScreenshots(collection.id,n/30+1)}}
           onEndReachedThreshold={0.5}
           contentContainerStyle={{
             paddingTop: 140 + insets.top,

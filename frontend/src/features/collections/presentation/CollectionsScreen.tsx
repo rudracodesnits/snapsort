@@ -1,9 +1,10 @@
+import {useFocusEffect} from '@react-navigation/native'
 /**
  * SnapSort AI — Collections Screen
  * Smart and user-created folders with improved card design
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, {  useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -56,9 +57,9 @@ export const CollectionsScreen: React.FC<CollectionsScreenProps> = () => {
 
   const createSheetRef = useRef<BottomSheetRef>(null);
 
-  useEffect(() => {
+  useFocusEffect(React.useCallback(() => {
     loadCollections();
-  }, [loadCollections]);
+  }, [loadCollections]));
 
   const handleCreate = async (name: string, icon: string) => {
     await createCollection(name, icon);

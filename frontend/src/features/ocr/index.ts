@@ -4,7 +4,7 @@ import {withTransaction} from '@core/database'
 import {rows,run,assign} from '@core/database/library'
 import {SettingsStorage} from '@core/storage'
 import {generateId,sleep} from '@core/utils'
-import {CategorizationEngine} from '../categorization'
+import {CategorizationEngine} from '../categorization/engine'
 import {access} from '../scanner/data/access'
 import {create} from 'zustand'
 
