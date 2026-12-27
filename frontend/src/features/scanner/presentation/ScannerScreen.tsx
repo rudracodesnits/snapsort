@@ -35,6 +35,7 @@ import {
   Toast,
   GlassCard,
 } from '@shared/components';
+import { openPhotoSettings } from '../data/access';
 import { Organize } from './Organize';
 import { useOCR } from '../../ocr';
 import { membership } from '@core/database/library';
@@ -280,11 +281,22 @@ export const ScannerScreen: React.FC = () => {
             </Animated.View>
           </View>
         ) : (
-          <EmptyState
-            variant="scan-required"
-            actionLabel="Scan Gallery"
-            onAction={() => startScan()}
-          />
+          <>
+            <EmptyState
+              title="Add screenshots"
+              description="Scan your gallery or choose screenshots when Android asks. If no prompt appears, check photo permissions below."
+              variant="scan-required"
+              actionLabel="Scan Gallery"
+              onAction={() => startScan()}
+            />
+            <Pressable
+              accessibilityRole="button"
+              style={{ alignItems: 'center', padding: 20 }}
+              onPress={openPhotoSettings}
+            >
+              <TitleSmall color={theme.colors.primary}>Android photo permissions</TitleSmall>
+            </Pressable>
+          </>
         )}
       </View>
     );

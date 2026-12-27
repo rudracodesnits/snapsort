@@ -15,7 +15,7 @@ import { useSearchStore } from '../../search';
 import { MMKVStorage } from '@core/storage';
 import { cancelScan, useScannerStore } from '../../scanner/presentation/ScannerStore';
 import { processOCR, pauseOCR } from '../../ocr';
-import { access } from '../../scanner/data/access';
+import { openPhotoSettings } from '../../scanner/data/access';
 import {
   SurfaceCard,
   HeadlineMedium,
@@ -192,14 +192,7 @@ export const SettingsScreen: React.FC = () => {
                     )}
                   </>
                 )}
-                <Button
-                  title="Select photo access"
-                  onPress={async () => {
-                    await access(true);
-                    run('DELETE FROM scan_state');
-                    await useScannerStore.getState().startScan(true);
-                  }}
-                />
+                <Button title="Android photo permissions" onPress={openPhotoSettings} />
                 {(['includeFolders', 'excludeFolders'] as const).map((key) => (
                   <View key={key}>
                     <TitleSmall>

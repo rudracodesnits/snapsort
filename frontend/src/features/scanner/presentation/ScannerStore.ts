@@ -4,7 +4,7 @@
  */
 
 import { Alert, AppState } from 'react-native';
-import { access, reconcile } from '../data/access';
+import { scanAccess, explainAccess, reconcile } from '../data/access';
 import { rows, run } from '@core/database/library';
 import { processOCR, pauseOCR } from '../../ocr';
 import { useHomeStore } from '../../home/presentation/HomeStore';
@@ -127,18 +127,18 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
 
     cancelled = false;
     try {
-      let grant = await access();
-      if (grant === 'none' && automatic !== true) grant = await access(true);
+      const grant = await scanAccess(automatic === true);
       if (grant === 'none') {
         await reconcile();
-        if (automatic !== true)
-          Alert.alert('Photo access needed', 'Allow images in Android Settings to scan.');
+        if (!automatic) explainAccess();
         return;
       }
-      if (grant === 'partial') run('DELETE FROM scan_state');
+      // Recheck older photos after selection changes, including partial → full.
+      if (grant === 'partial' || !automatic) run('DELETE FROM scan_state');
       const state = rows<{ cursor: string; watermark: number }>('SELECT * FROM scan_state')[0];
       let cursor = state?.cursor ?? '0';
       let count = 0;
+      let matched = 0;
       const started = Math.floor(Date.now() / 1000) - 2;
       for (let batch = 1; !cancelled; batch++) {
         if (background ? !background() : AppState.currentState === 'background') return;
@@ -149,6 +149,7 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
         const saved = await repository.saveScreenshots(screenshots);
         if (!saved.success) throw saved.error;
         count += saved.data;
+        matched += screenshots.length;
         cursor = endCursor ?? '0';
         run('INSERT OR REPLACE INTO scan_state VALUES(1,?,?)', [cursor, state?.watermark ?? 0]);
         set({
@@ -171,6 +172,17 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
                 ? state.watermark
                 : started,
           ]);
+          if (!automatic && !cancelled && !matched) {
+            if (grant === 'partial')
+              explainAccess(
+                'No screenshots found in the selected photos. Tap Scan to select more, or open Permissions → Photos and videos to change access.',
+              );
+            else
+              Alert.alert(
+                'No screenshots found',
+                'Check the screenshot album name and add it under Settings → Include albums, then scan again.',
+              );
+          }
           if (!cancelled && !background)
             void processOCR(automatic !== true).then(async () => {
               await get().loadScreenshots();
@@ -180,7 +192,7 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
         }
       }
     } catch {
-      if (!background) Alert.alert('Scan paused', 'Check photo access and tap Scan to resume.');
+      if (!background) explainAccess('Scan paused. Check photo access and tap Scan again.');
     } finally {
       set({
         scanProgress: {

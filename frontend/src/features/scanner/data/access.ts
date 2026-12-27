@@ -1,21 +1,46 @@
-import { Platform, NativeModules } from 'react-native';
-import { checkMultiple, requestMultiple, PERMISSIONS, RESULTS } from 'react-native-permissions';
+import { Alert, Linking, NativeModules } from 'react-native';
 import { rows, run } from '@core/database/library';
 import { withTransaction } from '@core/database';
 
 export const media = NativeModules.LocalLibrary;
-export async function access(prompt = false) {
-  const p = PERMISSIONS.ANDROID;
-  const full = Number(Platform.Version) >= 33 ? p.READ_MEDIA_IMAGES : p.READ_EXTERNAL_STORAGE;
-  const selected = p.READ_MEDIA_VISUAL_USER_SELECTED;
-  const permissions = Number(Platform.Version) >= 34 ? [full, selected] : [full];
-  const result = await (prompt ? requestMultiple : checkMultiple)(permissions);
-  return result[full] === RESULTS.GRANTED
-    ? 'full'
-    : result[selected] === RESULTS.GRANTED
-      ? 'partial'
-      : 'none';
+type PhotoAccess = 'full' | 'partial' | 'none';
+let pending: Promise<PhotoAccess> | undefined;
+
+export function access(prompt = false): Promise<PhotoAccess> {
+  if (!prompt) return media.galleryAccess(false);
+  if (!pending) {
+    const request: Promise<PhotoAccess> = media.galleryAccess(true);
+    pending = request.finally(() => {
+      pending = undefined;
+    });
+  }
+  return pending;
 }
+
+export function openPhotoSettings() {
+  return Linking.openSettings().catch(() =>
+    Alert.alert(
+      'Photo permissions',
+      'Open Android Settings → Apps → SnapSort AI → Permissions → Photos and videos.',
+    ),
+  );
+}
+
+export function explainAccess(
+  message = 'To scan, allow photos in Permissions → Photos and videos. You can choose specific screenshots or allow all photos.',
+) {
+  Alert.alert('Photo access', message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Open Settings', onPress: openPhotoSettings },
+  ]);
+}
+
+export async function scanAccess(automatic: boolean) {
+  const current = await access();
+  if (automatic || current === 'full') return current;
+  return access(true);
+}
+
 export async function reconcile() {
   const grant = await access();
   const visible = new Set<string>(grant === 'none' ? [] : await media.visible());

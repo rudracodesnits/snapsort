@@ -1,11 +1,8 @@
-import { Platform } from 'react-native';
 
 // For Android emulator, localhost is 10.0.2.2.
 // For iOS simulator, localhost is 127.0.0.1.
 // In production, this would be a real domain.
-export const API_BASE_URL = Platform.OS === 'android' 
-  ? 'http://10.0.2.2:3000/api'
-  : 'http://127.0.0.1:3000/api';
+export const API_BASE_URL = 'http://localhost:3000/api';
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, unknown>;

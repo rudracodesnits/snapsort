@@ -5,7 +5,7 @@
 
 import React, { useState } from 'react';
 import { View, StyleSheet, Pressable, Alert } from 'react-native';
-import { access } from '../../scanner/data/access';
+import { access, explainAccess } from '../../scanner/data/access';
 import Animated, { FadeInRight, FadeOutLeft, Layout } from 'react-native-reanimated';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { useTheme } from '@core/theme';
@@ -27,7 +27,9 @@ export const OnboardingScreen: React.FC = () => {
     const grant = await access(true).catch(() => 'none');
     setStoragePermissionGranted(grant !== 'none');
     if (grant === 'none')
-      Alert.alert('Photo access off', 'You can continue and enable access later in Settings.');
+      explainAccess(
+        'You can continue without photos or enable access in Android Settings → Permissions.',
+      );
     if (grant === 'partial')
       Alert.alert('Selected photos only', 'Only selected screenshots will be indexed.');
   };

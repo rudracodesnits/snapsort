@@ -28,3 +28,6 @@ backend/coverage/
 .vscode/
 .idea/
 *.log
+
+# Emulator test snapshots
+.gallery-test-*/

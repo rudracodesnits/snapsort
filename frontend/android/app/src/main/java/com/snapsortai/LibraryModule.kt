@@ -1,6 +1,9 @@
 package com.snapsortai
 
+import android.Manifest
 import android.app.Activity
+import androidx.core.content.PermissionChecker
+import com.facebook.react.modules.core.PermissionAwareActivity
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.*
@@ -38,6 +41,51 @@ class LibraryModule(private val context: ReactApplicationContext) : ReactContext
                 }
             }
         })
+    }
+
+    // Android can report a compatibility grant for READ_MEDIA_IMAGES while
+    // AppOps restricts reads to selected photos. Check effective access.
+    private fun photoAccess(): String {
+        val read = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
+                   else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (PermissionChecker.checkSelfPermission(context, read) == PermissionChecker.PERMISSION_GRANTED)
+            return "full"
+        if (Build.VERSION.SDK_INT >= 34 &&
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return "partial"
+        return "none"
+    }
+
+    @ReactMethod fun galleryAccess(prompt: Boolean, p: Promise) {
+        UiThreadUtil.runOnUiThread {
+            try {
+                val grant = photoAccess()
+                if (!prompt || grant == "full" || Build.VERSION.SDK_INT < 23) {
+                    p.resolve(grant)
+                    return@runOnUiThread
+                }
+                // Keep the pair intact even if Android already granted selected access.
+                // Filtering granted permissions here prevents the reselection dialog.
+                val permissions = when {
+                    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+                        Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                    )
+                    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+                    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                }
+                val activity = currentActivity as? PermissionAwareActivity
+                    ?: throw IllegalStateException("No foreground activity")
+                activity.requestPermissions(permissions, 4173) { code, _, _ ->
+                    if (code != 4173) false else {
+                        p.resolve(photoAccess())
+                        true
+                    }
+                }
+            } catch (_: Exception) {
+                p.reject("PHOTO_ACCESS", "Unable to request photo access.")
+            }
+        }
     }
 
     private fun task(p: Promise, block: () -> Any) {
