@@ -1,10 +1,10 @@
-import {useFocusEffect} from '@react-navigation/native'
+import { useFocusEffect } from '@react-navigation/native';
 /**
  * SnapSort AI — Collections Screen
  * Smart and user-created folders with improved card design
  */
 
-import React, {  useRef } from 'react';
+import React, { useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -47,19 +47,16 @@ export const CollectionsScreen: React.FC<CollectionsScreenProps> = () => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const {
-    collections,
-    isLoading,
-    loadCollections,
-    createCollection,
-    deleteCollection,
-  } = useCollectionStore();
+  const { collections, isLoading, loadCollections, createCollection, deleteCollection } =
+    useCollectionStore();
 
   const createSheetRef = useRef<BottomSheetRef>(null);
 
-  useFocusEffect(React.useCallback(() => {
-    loadCollections();
-  }, [loadCollections]));
+  useFocusEffect(
+    React.useCallback(() => {
+      loadCollections();
+    }, [loadCollections]),
+  );
 
   const handleCreate = async (name: string, icon: string) => {
     await createCollection(name, icon);
@@ -84,12 +81,14 @@ export const CollectionsScreen: React.FC<CollectionsScreenProps> = () => {
 
   const getIconPath = (iconName: string | null): string => {
     const icons: Record<string, string> = {
-      heart: 'M12 21.35L10.55 20.03C5.4 15.36 2 12.28 2 8.5C2 5.42 4.42 3 7.5 3C9.24 3 10.91 3.81 12 5.09C13.09 3.81 14.76 3 16.5 3C19.58 3 22 5.42 22 8.5C22 12.28 18.6 15.36 13.45 20.04L12 21.35Z',
+      heart:
+        'M12 21.35L10.55 20.03C5.4 15.36 2 12.28 2 8.5C2 5.42 4.42 3 7.5 3C9.24 3 10.91 3.81 12 5.09C13.09 3.81 14.76 3 16.5 3C19.58 3 22 5.42 22 8.5C22 12.28 18.6 15.36 13.45 20.04L12 21.35Z',
       star: 'M12 17.27L18.18 21L16.54 13.97L22 9.24L14.81 8.62L12 2L9.19 8.63L2 9.24L7.45 13.97L5.82 21L12 17.27Z',
       archive: 'M21 8V21H3V8M1 3H23V8H1V3ZM10 12H14V14H10V12Z',
       bookmark: 'M17 3H7C5.9 3 5 3.9 5 5V21L12 18L19 21V5C19 3.9 18.1 3 17 3Z',
       tag: 'M21.41 11.58L12.42 2.59C12.05 2.22 11.55 2 11 2H4C2.9 2 2 2.9 2 4V11C2 11.55 2.22 12.05 2.59 12.42L11.58 21.41C12.36 22.19 13.63 22.19 14.41 21.41L21.41 14.41C22.19 13.63 22.19 12.36 21.41 11.58ZM5.5 7C4.67 7 4 6.33 4 5.5C4 4.67 4.67 4 5.5 4C6.33 4 7 4.67 7 5.5C7 6.33 6.33 7 5.5 7Z',
-      folder: 'M3 7V19C3 20.105 3.895 21 5 21H19C20.105 21 21 20.105 21 19V7M3 7V5C3 3.895 3.895 3 5 3H9.5L12 6H19C20.105 6 21 6.895 21 8V7M3 7H21',
+      folder:
+        'M3 7V19C3 20.105 3.895 21 5 21H19C20.105 21 21 20.105 21 19V7M3 7V5C3 3.895 3.895 3 5 3H9.5L12 6H19C20.105 6 21 6.895 21 8V7M3 7H21',
     };
     return icons[iconName || 'folder'] || icons.folder;
   };
@@ -131,7 +130,13 @@ export const CollectionsScreen: React.FC<CollectionsScreenProps> = () => {
               <View style={styles.coverContent}>
                 <View style={[styles.iconPill, { backgroundColor: 'rgba(0,0,0,0.35)' }]}>
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-                    <Path d={getIconPath(collection.icon)} stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                    <Path
+                      d={getIconPath(collection.icon)}
+                      stroke="#FFFFFF"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   </Svg>
                 </View>
                 <View style={styles.coverTextBlock}>
@@ -220,7 +225,13 @@ export const CollectionsScreen: React.FC<CollectionsScreenProps> = () => {
         onPress={() => createSheetRef.current?.open()}
         icon={
           <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-            <Path d="M12 5V19M5 12H19" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            <Path
+              d="M12 5V19M5 12H19"
+              stroke="#FFFFFF"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </Svg>
         }
       />

@@ -1,9 +1,10 @@
-import {useFocusEffect} from '@react-navigation/native'
+import { useFocusEffect } from '@react-navigation/native';
 /**
  * SnapSort AI — Cleanup Dashboard Screen
  * Storage usage visualization and cleanup recommendations with cleaner hierarchy
  */
 
+import { Review } from './Review';
 import React from 'react';
 import { View, StyleSheet, ScrollView, StatusBar } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -30,17 +31,14 @@ import { useCleanupStore } from '../index';
 export const CleanupScreen: React.FC = () => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const {
-    stats,
-    isCleaningUp,
-    loadStats,
-    executeRecommendation,
-    executeFullCleanup,
-  } = useCleanupStore();
+  const { stats, loadStats } = useCleanupStore();
+  const [review, setReview] = React.useState<string[]>([]);
 
-  useFocusEffect(React.useCallback(() => {
-    loadStats();
-  }, [loadStats]));
+  useFocusEffect(
+    React.useCallback(() => {
+      loadStats();
+    }, [loadStats]),
+  );
 
   const getRecommendationConfig = (type: RecommendedDeletion['type']) => {
     switch (type) {
@@ -95,7 +93,10 @@ export const CleanupScreen: React.FC = () => {
   if (!stats) {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-        <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.colors.background} />
+        <StatusBar
+          barStyle={theme.isDark ? 'light-content' : 'dark-content'}
+          backgroundColor={theme.colors.background}
+        />
         <View style={styles.loadingContainer}>
           <ProgressRing progress={0.5} size={44} showPercentage={false} />
           <BodyMedium color={theme.colors.onSurfaceVariant}>Analyzing storage...</BodyMedium>
@@ -109,27 +110,28 @@ export const CleanupScreen: React.FC = () => {
     0,
   );
 
-  const storagePercent = stats.totalSizeBytes > 0
-    ? Math.min(stats.totalSizeBytes / (1024 * 1024 * 1024), 1)
-    : 0;
+  const storagePercent =
+    stats.totalSizeBytes > 0 ? Math.min(totalSavings / stats.totalSizeBytes, 1) : 0;
 
-  const categorizedPercent = stats.totalScreenshots > 0
-    ? stats.categorizedCount / stats.totalScreenshots
-    : 0;
+  const categorizedPercent =
+    stats.totalScreenshots > 0 ? stats.categorizedCount / stats.totalScreenshots : 0;
 
-  const ocrPercent = stats.totalScreenshots > 0
-    ? stats.ocrProcessedCount / stats.totalScreenshots
-    : 0;
+  const ocrPercent =
+    stats.totalScreenshots > 0 ? stats.ocrProcessedCount / stats.totalScreenshots : 0;
 
-  const storageRingColor = storagePercent > 0.75
-    ? theme.colors.error
-    : storagePercent > 0.5
-    ? theme.colors.warning
-    : theme.colors.primary;
+  const storageRingColor =
+    storagePercent > 0.75
+      ? theme.colors.error
+      : storagePercent > 0.5
+        ? theme.colors.warning
+        : theme.colors.primary;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.colors.background} />
+      <StatusBar
+        barStyle={theme.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={theme.colors.background}
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -167,7 +169,7 @@ export const CleanupScreen: React.FC = () => {
                 </View>
               </View>
               <View style={styles.overviewText}>
-                <BodySmall color={theme.colors.onSurfaceVariant}>Total Indexed</BodySmall>
+                <BodySmall color={theme.colors.onSurfaceVariant}>Indexed · % for review</BodySmall>
                 <TitleMedium style={{ fontWeight: '700', marginTop: 2 }}>
                   {formatBytes(stats.totalSizeBytes)}
                 </TitleMedium>
@@ -175,7 +177,9 @@ export const CleanupScreen: React.FC = () => {
                   {stats.totalScreenshots.toLocaleString()} screenshots
                 </BodySmall>
                 {totalSavings > 0 && (
-                  <View style={[styles.savingsBadge, { backgroundColor: `${theme.colors.success}14` }]}>
+                  <View
+                    style={[styles.savingsBadge, { backgroundColor: `${theme.colors.success}14` }]}
+                  >
                     <LabelMedium color={theme.colors.success} style={{ fontWeight: '600' }}>
                       Save up to {formatBytes(totalSavings)}
                     </LabelMedium>
@@ -259,10 +263,9 @@ export const CleanupScreen: React.FC = () => {
                       </View>
                       <Button
                         title="Review"
-                        onPress={() => executeRecommendation(rec)}
+                        onPress={() => setReview(rec.screenshotIds)}
                         variant="tonal"
                         size="small"
-                        loading={isCleaningUp}
                       />
                     </View>
                   </SurfaceCard>
@@ -272,15 +275,23 @@ export const CleanupScreen: React.FC = () => {
 
             <Button
               title={`Review all · ${formatBytes(totalSavings)}`}
-              onPress={executeFullCleanup}
+              onPress={() => setReview(stats.recommendedDeletions.flatMap((r) => r.screenshotIds))}
               variant="filled"
               fullWidth
-              loading={isCleaningUp}
               style={styles.cleanAllButton}
             />
           </View>
         )}
       </ScrollView>
+      {review.length > 0 && (
+        <Review
+          ids={review}
+          close={() => {
+            setReview([]);
+            void loadStats();
+          }}
+        />
+      )}
     </View>
   );
 };

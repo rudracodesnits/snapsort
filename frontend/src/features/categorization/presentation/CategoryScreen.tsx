@@ -1,4 +1,4 @@
-import {useFocusEffect} from '@react-navigation/native'
+import { useFocusEffect } from '@react-navigation/native';
 /**
  * SnapSort AI — Category Screen
  * Grid view of all categories with improved visual hierarchy and progress indicators
@@ -37,20 +37,18 @@ const AnimatedProgressBar: React.FC<{
 }> = ({ targetWidth, color, delay = 0 }) => {
   const widthVal = useSharedValue(0);
 
-  useFocusEffect(React.useCallback(() => {
-    widthVal.value = 0;
-    widthVal.value = withDelay(delay, withTiming(targetWidth, { duration: 700 }));
-  }, [targetWidth, delay, widthVal]));
+  useFocusEffect(
+    React.useCallback(() => {
+      widthVal.value = 0;
+      widthVal.value = withDelay(delay, withTiming(targetWidth, { duration: 700 }));
+    }, [targetWidth, delay, widthVal]),
+  );
 
   const animatedStyle = useAnimatedStyle(() => ({
     width: `${widthVal.value}%`,
   }));
 
-  return (
-    <Animated.View
-      style={[styles.progressFill, { backgroundColor: color }, animatedStyle]}
-    />
-  );
+  return <Animated.View style={[styles.progressFill, { backgroundColor: color }, animatedStyle]} />;
 };
 
 interface CategoryScreenProps {}
@@ -61,7 +59,11 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = () => {
   const insets = useSafeAreaInsets();
   const { categories, isLoading, loadCategories } = useCategorizationStore();
 
-  useFocusEffect(useCallback(()=>{void loadCategories()},[loadCategories]));
+  useFocusEffect(
+    useCallback(() => {
+      void loadCategories();
+    }, [loadCategories]),
+  );
 
   const totalScreenshots = categories.reduce(
     (sum: number, cat: Category) => sum + cat.screenshotCount,
@@ -70,10 +72,7 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = () => {
 
   const renderCategoryCard = useCallback(
     (category: Category, index: number) => (
-      <Animated.View
-        key={category.id}
-        entering={FadeInDown.delay(index * 55).springify()}
-      >
+      <Animated.View key={category.id} entering={FadeInDown.delay(index * 55).springify()}>
         <SurfaceCard
           onPress={() => navigation.navigate('CategoryDetail', { category })}
           elevation={1}
@@ -97,10 +96,7 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = () => {
 
             {/* Count badge + arrow */}
             <View style={styles.rightSlot}>
-              <LabelMedium
-                color={theme.colors.onSurfaceVariant}
-                style={styles.percentLabel}
-              >
+              <LabelMedium color={theme.colors.onSurfaceVariant} style={styles.percentLabel}>
                 {totalScreenshots > 0
                   ? `${Math.round((category.screenshotCount / totalScreenshots) * 100)}%`
                   : '0%'}
@@ -121,9 +117,7 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = () => {
           <View style={[styles.progressBg, { backgroundColor: theme.colors.outlineVariant }]}>
             <AnimatedProgressBar
               targetWidth={
-                totalScreenshots > 0
-                  ? (category.screenshotCount / totalScreenshots) * 100
-                  : 0
+                totalScreenshots > 0 ? (category.screenshotCount / totalScreenshots) * 100 : 0
               }
               color={category.color}
               delay={index * 70}

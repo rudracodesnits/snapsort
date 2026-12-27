@@ -4,24 +4,18 @@
  */
 
 import React from 'react';
-import {
-  View,
-  StyleSheet,
-  Switch,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  Alert,
-} from 'react-native';
+import { View, StyleSheet, Switch, Pressable, ScrollView, StatusBar, Alert } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@core/theme';
-import {run} from '@core/database/library'
-import {withTransaction} from '@core/database'
-import {MMKVStorage} from '@core/storage'
-import {cancelScan,useScannerStore} from '../../scanner/presentation/ScannerStore'
-import {processOCR,pauseOCR} from '../../ocr'
-import {access} from '../../scanner/data/access'
+import { run } from '@core/database/library';
+import { withTransaction } from '@core/database';
+import FastImage from 'react-native-fast-image';
+import { useSearchStore } from '../../search';
+import { MMKVStorage } from '@core/storage';
+import { cancelScan, useScannerStore } from '../../scanner/presentation/ScannerStore';
+import { processOCR, pauseOCR } from '../../ocr';
+import { access } from '../../scanner/data/access';
 import {
   SurfaceCard,
   HeadlineMedium,
@@ -32,7 +26,7 @@ import {
   Button,
 } from '@shared/components';
 import { useSettingsStore } from './SettingsStore';
-import {TextInput} from 'react-native'
+import { TextInput } from 'react-native';
 
 export const SettingsScreen: React.FC = () => {
   const theme = useTheme();
@@ -50,15 +44,27 @@ export const SettingsScreen: React.FC = () => {
           style: 'destructive',
           onPress: async () => {
             try {
-              cancelScan()
-              withTransaction(()=>{
-                for(const table of ['screenshots','duplicate_groups','tags','cleanup_history','scan_state','classification_rules'])run('DELETE FROM '+table)
-                run("DELETE FROM collections WHERE type='user'")
-                run('DELETE FROM categories WHERE is_system=0')
-              })
-              MMKVStorage.clearAll()
-              useScannerStore.getState().clearSelection()
-              await useScannerStore.getState().loadScreenshots()
+              cancelScan();
+              withTransaction(() => {
+                for (const table of [
+                  'screenshots',
+                  'duplicate_groups',
+                  'tags',
+                  'cleanup_history',
+                  'scan_state',
+                  'classification_rules',
+                ])
+                  run('DELETE FROM ' + table);
+                run("DELETE FROM collections WHERE type='user'");
+                run('DELETE FROM categories WHERE is_system=0');
+              });
+              MMKVStorage.clearAll();
+              useSearchStore.getState().clearSearch();
+              useSearchStore.getState().loadRecentSearches();
+              await FastImage.clearMemoryCache();
+              await FastImage.clearDiskCache();
+              useScannerStore.getState().clearSelection();
+              await useScannerStore.getState().loadScreenshots();
               resetSettings();
               Alert.alert('Done', 'Application data has been reset.');
             } catch (err) {
@@ -135,7 +141,11 @@ export const SettingsScreen: React.FC = () => {
                   'Auto OCR Processing',
                   'Read new images while SnapSort is open',
                   settings.autoOCR,
-                  (val) => {updateSettings({ autoOCR: val });if(val)void processOCR(true);else pauseOCR()},
+                  (val) => {
+                    updateSettings({ autoOCR: val });
+                    if (val) void processOCR(true);
+                    else pauseOCR();
+                  },
                 )}
               </View>
             </SurfaceCard>
@@ -148,14 +158,74 @@ export const SettingsScreen: React.FC = () => {
             </Overline>
             <SurfaceCard elevation={1} padding={0} style={styles.card}>
               <View style={styles.cardInner}>
-                {renderToggleRow('Devanagari OCR','For new images. Turn off for Latin.',!!settings.devanagari,val=>updateSettings({devanagari:val}))}
-                <Button title="Select photo access" onPress={async()=>{await access(true);run('DELETE FROM scan_state');await useScannerStore.getState().startScan(true)}}/>
-                {(['includeFolders','excludeFolders'] as const).map(key=><View key={key}>
-                <TitleSmall>{key==='includeFolders'?'Include albums':'Exclude albums'} · new imports</TitleSmall>
-                <TextInput style={{color:theme.colors.onSurface}} placeholderTextColor={theme.colors.onSurfaceVariant} placeholder="Album names, comma separated" defaultValue={settings[key]} onChangeText={value=>{run('DELETE FROM scan_state');updateSettings({[key]:value})}}/>
-                </View>)}
+                {renderToggleRow(
+                  'Devanagari OCR',
+                  'For new images. Turn off for Latin.',
+                  !!settings.devanagari,
+                  (val) => updateSettings({ devanagari: val }),
+                )}
+                {renderToggleRow(
+                  'Background indexing',
+                  'Periodic checks with full photo access',
+                  !!settings.background,
+                  (val) => updateSettings({ background: val }),
+                )}
+                {settings.background && (
+                  <>
+                    {renderToggleRow(
+                      'Charging only',
+                      'Wait until plugged in',
+                      settings.chargingOnly ?? true,
+                      (val) => updateSettings({ chargingOnly: val }),
+                    )}
+                    {renderToggleRow(
+                      'Battery saver',
+                      'Check less frequently',
+                      settings.batterySaver ?? true,
+                      (val) => updateSettings({ batterySaver: val }),
+                    )}
+                    {renderToggleRow(
+                      'Compare duplicates',
+                      'Compute fingerprints during checks',
+                      !!settings.backgroundDuplicates,
+                      (val) => updateSettings({ backgroundDuplicates: val }),
+                    )}
+                  </>
+                )}
+                <Button
+                  title="Select photo access"
+                  onPress={async () => {
+                    await access(true);
+                    run('DELETE FROM scan_state');
+                    await useScannerStore.getState().startScan(true);
+                  }}
+                />
+                {(['includeFolders', 'excludeFolders'] as const).map((key) => (
+                  <View key={key}>
+                    <TitleSmall>
+                      {key === 'includeFolders' ? 'Include albums' : 'Exclude albums'} · new imports
+                    </TitleSmall>
+                    <TextInput
+                      style={{ color: theme.colors.onSurface }}
+                      placeholderTextColor={theme.colors.onSurfaceVariant}
+                      placeholder="Album names, comma separated"
+                      defaultValue={settings[key]}
+                      onChangeText={(value) => {
+                        run('DELETE FROM scan_state');
+                        updateSettings({ [key]: value });
+                      }}
+                    />
+                  </View>
+                ))}
                 <TitleSmall>Review after this many days</TitleSmall>
-                <TextInput style={{color:theme.colors.onSurface}} keyboardType="number-pad" defaultValue={String(settings.oldDays??90)} onEndEditing={event=>updateSettings({oldDays:Math.max(1,Number(event.nativeEvent.text)||90)})}/>
+                <TextInput
+                  style={{ color: theme.colors.onSurface }}
+                  keyboardType="number-pad"
+                  defaultValue={String(settings.oldDays ?? 90)}
+                  onEndEditing={(event) =>
+                    updateSettings({ oldDays: Math.max(1, Number(event.nativeEvent.text) || 90) })
+                  }
+                />
                 {/* Theme toggle */}
                 <View style={styles.toggleRow}>
                   <View style={styles.toggleText}>
@@ -164,7 +234,15 @@ export const SettingsScreen: React.FC = () => {
                       {settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)} mode
                     </BodySmall>
                   </View>
-                  <View style={[styles.segmented, { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.outlineVariant }]}>
+                  <View
+                    style={[
+                      styles.segmented,
+                      {
+                        backgroundColor: theme.colors.surfaceVariant,
+                        borderColor: theme.colors.outlineVariant,
+                      },
+                    ]}
+                  >
                     {(['light', 'dark', 'system'] as const).map((t) => {
                       const isSelected = settings.theme === t;
                       return (
@@ -186,7 +264,9 @@ export const SettingsScreen: React.FC = () => {
                           ]}
                         >
                           <LabelMedium
-                            color={isSelected ? theme.colors.primary : theme.colors.onSurfaceVariant}
+                            color={
+                              isSelected ? theme.colors.primary : theme.colors.onSurfaceVariant
+                            }
                             style={isSelected && { fontWeight: '600' }}
                           >
                             {t === 'system' ? 'Auto' : t.charAt(0).toUpperCase() + t.slice(1)}
@@ -213,12 +293,7 @@ export const SettingsScreen: React.FC = () => {
                     Clear all indices and categorization data
                   </BodySmall>
                 </View>
-                <Button
-                  onPress={handleResetApp}
-                  variant="destructive"
-                  size="small"
-                  title="Reset"
-                />
+                <Button onPress={handleResetApp} variant="destructive" size="small" title="Reset" />
               </View>
             </SurfaceCard>
           </View>

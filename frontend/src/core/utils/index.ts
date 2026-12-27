@@ -127,7 +127,8 @@ export const clamp = (value: number, min: number, max: number): number =>
 /**
  * Check if a string looks like a screenshot filename
  */
-export const isScreenshotFilename = (name:string) => /^screen[ _-]?(shot|capture)[ _.-]/i.test(name);
+export const isScreenshotFilename = (name: string) =>
+  /^screen[ _-]?(shot|capture)[ _.-]/i.test(name);
 
 /**
  * Extract file extension from a URI or path
@@ -210,4 +211,3 @@ export const getCategoryColor = (categoryId: string | null): string | undefined 
   if (!slug) return undefined;
   return CATEGORIES[slug as keyof typeof CATEGORIES]?.color;
 };
-

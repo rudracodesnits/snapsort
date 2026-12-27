@@ -3,15 +3,9 @@
  * Redesigned search with improved suggestion chips, history, and result cards
  */
 
-import {Text} from 'react-native'
+import { Text } from 'react-native';
 import React, { useCallback, useEffect, useMemo } from 'react';
-import {
-  View,
-  StyleSheet,
-  Pressable,
-  FlatList,
-  StatusBar,
-} from 'react-native';
+import { View, StyleSheet, Pressable, FlatList, StatusBar } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
@@ -73,7 +67,8 @@ export const SearchScreen: React.FC = () => {
   const debouncedSuggestions = useDebouncedCallback((q: string) => {
     if (q.length >= 2) {
       loadSuggestions(q);
-      if(useSearchStore.getState().query===q&&!useSearchStore.getState().hasSearched)void performSearch()
+      if (useSearchStore.getState().query === q && !useSearchStore.getState().hasSearched)
+        void performSearch();
     }
   }, 300);
 
@@ -104,7 +99,7 @@ export const SearchScreen: React.FC = () => {
   const renderSearchResult = useCallback(
     ({ item, index }: { item: SearchResult; index: number }) => (
       <Animated.View
-        entering={FadeInDown.delay(Math.min(index,5) * 45).duration(280)}
+        entering={FadeInDown.delay(Math.min(index, 5) * 45).duration(280)}
         style={{ marginBottom: 10 }}
       >
         <SurfaceCard
@@ -126,7 +121,20 @@ export const SearchScreen: React.FC = () => {
               <TitleSmall numberOfLines={1}>{item.screenshot.filename}</TitleSmall>
               {item.matchedText && (
                 <BodySmall color={theme.colors.onSurfaceVariant} numberOfLines={2}>
-                  {item.highlightRanges.length?<>{item.matchedText.slice(0,item.highlightRanges[0].start)}<Text style={{fontWeight:'bold',color:theme.colors.primary}}>{item.matchedText.slice(item.highlightRanges[0].start,item.highlightRanges[0].end)}</Text>{item.matchedText.slice(item.highlightRanges[0].end)}</>:item.matchedText}
+                  {item.highlightRanges.length ? (
+                    <>
+                      {item.matchedText.slice(0, item.highlightRanges[0].start)}
+                      <Text style={{ fontWeight: 'bold', color: theme.colors.primary }}>
+                        {item.matchedText.slice(
+                          item.highlightRanges[0].start,
+                          item.highlightRanges[0].end,
+                        )}
+                      </Text>
+                      {item.matchedText.slice(item.highlightRanges[0].end)}
+                    </>
+                  ) : (
+                    item.matchedText
+                  )}
                 </BodySmall>
               )}
               <View style={styles.resultMeta}>
@@ -216,7 +224,10 @@ export const SearchScreen: React.FC = () => {
           )}
 
           {/* Suggestion chips */}
-          <Animated.View entering={FadeIn.delay(100).duration(300)} style={styles.suggestionsSection}>
+          <Animated.View
+            entering={FadeIn.delay(100).duration(300)}
+            style={styles.suggestionsSection}
+          >
             <Overline color={theme.colors.onSurfaceVariant} style={{ marginBottom: 10 }}>
               Try searching for
             </Overline>
@@ -269,13 +280,22 @@ export const SearchScreen: React.FC = () => {
           onChangeText={handleQueryChange}
           onSubmit={handleSubmit}
           onClear={clearSearch}
-          placeholder='Search screenshots by content...'
+          placeholder="Search screenshots by content..."
           testID="search-input"
         />
       </View>
 
-      <View style={{flexDirection:'row',justifyContent:'space-evenly',paddingBottom:12}}>
-      {['Favorites','Large','Duplicates','Last week'].map(term=><Pressable key={term} onPress={()=>handleSubmit(term)} style={{backgroundColor:theme.colors.surfaceVariant,borderRadius:16,padding:8}}><LabelSmall>{term}</LabelSmall></Pressable>)}</View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', paddingBottom: 12 }}>
+        {['Favorites', 'Large', 'Duplicates', 'Last week'].map((term) => (
+          <Pressable
+            key={term}
+            onPress={() => handleSubmit(term)}
+            style={{ backgroundColor: theme.colors.surfaceVariant, borderRadius: 16, padding: 8 }}
+          >
+            <LabelSmall>{term}</LabelSmall>
+          </Pressable>
+        ))}
+      </View>
       {/* Inline autocomplete suggestions */}
       {suggestions.length > 0 && query.length >= 2 && !hasSearched && (
         <View
@@ -293,7 +313,10 @@ export const SearchScreen: React.FC = () => {
               onPress={() => handleSuggestionPress(s)}
               style={[
                 styles.autocompleteItem,
-                i < suggestions.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.divider },
+                i < suggestions.length - 1 && {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.colors.divider,
+                },
               ]}
             >
               <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
@@ -314,7 +337,9 @@ export const SearchScreen: React.FC = () => {
 
       <FlatList
         data={hasSearched ? results : []}
-        onEndReached={()=>{if(results.length&&results.length%20===0)void performSearch(true)}}
+        onEndReached={() => {
+          if (results.length && results.length % 20 === 0) void performSearch(true);
+        }}
         renderItem={renderSearchResult}
         keyExtractor={(item) => item.screenshot.id}
         ListHeaderComponent={renderHeader}

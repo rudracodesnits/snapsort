@@ -1,5 +1,5 @@
-import {CategorySlug} from '@core/types'
-import {CATEGORIES} from '@core/constants'
+import { CategorySlug } from '@core/types';
+import { CATEGORIES } from '@core/constants';
 export class CategorizationEngine {
   private categoryKeywords: Record<CategorySlug, string[]>;
 
@@ -76,18 +76,25 @@ export class CategorizationEngine {
     }
 
     // Receipt detection: look for currency patterns
-    if (/\b(?:gate|exam|syllabus|question paper|lecture)\b/.test(text))scores.study_material+=6
-    if (/\b(?:whatsapp|telegram|instagram|messenger)\b/.test(text))scores.social_media+=5
-    if (/\b(?:amazon|flipkart|myntra)\b/.test(text)&&/order|cart|delivery/.test(text))scores.shopping+=9
-    if (/\b(?:upi|utr|paid|debited|credited)\b/.test(text)&&/₹|inr|rs\.?|transaction/.test(text))scores.receipts+=9
-    if (/[$₹€£]\s*\d+[.,]\d{2}/.test(text) || /\b(total|subtotal|tax|payment)\b/i.test(text) && !/payment method|tax syllabus/.test(text)) {
+    if (/\b(?:gate|exam|syllabus|question paper|lecture)\b/.test(text)) scores.study_material += 6;
+    if (/\b(?:whatsapp|telegram|instagram|messenger)\b/.test(text)) scores.social_media += 5;
+    if (/\b(?:amazon|flipkart|myntra)\b/.test(text) && /order|cart|delivery/.test(text))
+      scores.shopping += 9;
+    if (/\b(?:upi|utr|paid|debited|credited)\b/.test(text) && /₹|inr|rs\.?|transaction/.test(text))
+      scores.receipts += 9;
+    if (
+      /[$₹€£]\s*\d+[.,]\d{2}/.test(text) ||
+      (/\b(total|subtotal|tax|payment)\b/i.test(text) && !/payment method|tax syllabus/.test(text))
+    ) {
       scores.receipts += 8;
     }
 
     // Code detection: look for programming patterns
     if (
-      /\b(?:function|const|let|var|import|export|class|def|return)\s+\w+\s*(?:[=({:]|from\b)/i.test(text) ||
-      /[{}[\]();]/.test(text) && /=>|==|!=|console|print/.test(text)
+      /\b(?:function|const|let|var|import|export|class|def|return)\s+\w+\s*(?:[=({:]|from\b)/i.test(
+        text,
+      ) ||
+      (/[{}[\]();]/.test(text) && /=>|==|!=|console|print/.test(text))
     ) {
       scores.code_snippets += 10;
     }
@@ -110,5 +117,3 @@ export class CategorizationEngine {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 }
-
-

@@ -56,6 +56,10 @@ export const ScreenshotThumbnail: React.FC<ScreenshotThumbnailProps> = ({
   const theme = useTheme();
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
+  React.useEffect(() => {
+    setHasError(false);
+    setIsLoading(true);
+  }, [uri]);
   const scale = useSharedValue(1);
 
   const handlePressIn = useCallback(() => {
@@ -100,6 +104,7 @@ export const ScreenshotThumbnail: React.FC<ScreenshotThumbnailProps> = ({
       {/* Image */}
       {!hasError ? (
         <FastImage
+          key={uri}
           source={{ uri, priority: FastImage.priority.normal }}
           style={[StyleSheet.absoluteFill, { borderRadius: RADIUS }]}
           resizeMode={FastImage.resizeMode.cover}

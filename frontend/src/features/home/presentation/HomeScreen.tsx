@@ -1,10 +1,10 @@
-import {useFocusEffect} from '@react-navigation/native'
+import { useFocusEffect } from '@react-navigation/native';
 /**
  * SnapSort AI — Home Dashboard Screen
  * Premium dashboard: smart greeting, search trigger, stats row, quick actions, recent screenshots
  */
 
-import React, {  useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -39,7 +39,7 @@ import {
   ProgressRing,
 } from '@shared/components';
 import { useHomeStore } from './HomeStore';
-import { cancelScan,useScannerStore } from '../../scanner/presentation/ScannerStore';
+import { cancelScan, useScannerStore } from '../../scanner/presentation/ScannerStore';
 import { RootStackParamList, MainTabParamList } from '../../../app/navigation/types';
 import { Screenshot } from '@core/types';
 
@@ -66,17 +66,22 @@ export const HomeScreen: React.FC = () => {
 
   const greeting = useMemo(() => getGreeting(), []);
 
-  useFocusEffect(React.useCallback(() => {
-    loadHomeData();
-  }, [loadHomeData]));
+  useFocusEffect(
+    React.useCallback(() => {
+      loadHomeData();
+    }, [loadHomeData]),
+  );
 
   const handleRefresh = useCallback(async () => {
     await loadHomeData();
   }, [loadHomeData]);
 
-  const handleRecentScreenshotPress = useCallback((screenshot: Screenshot) => {
-    navigation.navigate('ScreenshotDetail', { screenshot });
-  }, [navigation]);
+  const handleRecentScreenshotPress = useCallback(
+    (screenshot: Screenshot) => {
+      navigation.navigate('ScreenshotDetail', { screenshot });
+    },
+    [navigation],
+  );
 
   // ─── Quick Actions ────────────────────────────────────────────────
 
@@ -101,7 +106,10 @@ export const HomeScreen: React.FC = () => {
         </Svg>
       ),
       accentColor: theme.colors.primary,
-      onPress: () => { navigation.navigate('GalleryTab'); startScan(); },
+      onPress: () => {
+        navigation.navigate('GalleryTab');
+        startScan();
+      },
     },
     {
       title: 'Cleanup',
@@ -237,12 +245,14 @@ export const HomeScreen: React.FC = () => {
                   {stats.duplicateCount}
                 </TitleMedium>
                 <Pressable onPress={() => navigation.navigate('CleanupTab')}>
-                  <LabelMedium color={theme.colors.error} style={{ fontWeight: '600' }}>Clean →</LabelMedium>
+                  <LabelMedium color={theme.colors.error} style={{ fontWeight: '600' }}>
+                    Clean →
+                  </LabelMedium>
                 </Pressable>
               </SurfaceCard>
             ) : (
               <SurfaceCard style={styles.statCard} elevation={1} padding={14}>
-                <Overline color={theme.colors.onSurfaceVariant}>Uncategorized</Overline>
+                <Overline color={theme.colors.onSurfaceVariant}>To sort</Overline>
                 <TitleMedium style={[styles.statValue, { color: theme.colors.onSurface }]}>
                   {stats.uncategorizedCount}
                 </TitleMedium>
@@ -257,7 +267,9 @@ export const HomeScreen: React.FC = () => {
           <Animated.View entering={FadeInDown.delay(180).duration(400)}>
             <GlassCard animated style={styles.suggestionCard}>
               <View style={styles.suggestionRow}>
-                <View style={[styles.suggestionIcon, { backgroundColor: theme.colors.primaryMuted }]}>
+                <View
+                  style={[styles.suggestionIcon, { backgroundColor: theme.colors.primaryMuted }]}
+                >
                   <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M9.813 15.904L9 21L14.187 18.084M15 3.5C18.5 7.5 19 9 20.5 10.5M4 14.5C6 15 7.5 16 9.813 15.904M9.813 15.904L14.813 11.404C15.813 10.404 15.813 8.813 14.813 7.813C13.813 6.813 12.22 6.813 11.22 7.813L6.22 12.313"
@@ -275,10 +287,25 @@ export const HomeScreen: React.FC = () => {
                 </View>
               </View>
               <Pressable
-                onPress={() => { navigation.navigate('GalleryTab'); startScan(); }}
+                onPress={() =>
+                  navigation.navigate('CategoryDetail', {
+                    category: {
+                      id: 'cat_uncat',
+                      slug: 'uncategorized',
+                      name: 'Review inbox',
+                      icon: 'folder',
+                      color: theme.colors.primary,
+                      isSystem: true,
+                      createdAt: 0,
+                      screenshotCount: stats.uncategorizedCount,
+                    },
+                  })
+                }
                 style={[styles.suggestionButton, { backgroundColor: theme.colors.primary }]}
               >
-                <LabelLarge color="#FFFFFF" style={{ fontWeight: '600' }}>Sort Now</LabelLarge>
+                <LabelLarge color="#FFFFFF" style={{ fontWeight: '600' }}>
+                  Review
+                </LabelLarge>
               </Pressable>
             </GlassCard>
           </Animated.View>
@@ -302,7 +329,9 @@ export const HomeScreen: React.FC = () => {
                   padding={14}
                   style={styles.actionCard}
                 >
-                  <View style={[styles.actionIconRing, { backgroundColor: `${action.accentColor}12` }]}>
+                  <View
+                    style={[styles.actionIconRing, { backgroundColor: `${action.accentColor}12` }]}
+                  >
                     {action.icon}
                   </View>
                   <TitleSmall style={{ fontWeight: '600' }}>{action.title}</TitleSmall>
@@ -361,13 +390,11 @@ export const HomeScreen: React.FC = () => {
       {/* Quick Scan FAB */}
       {scanProgress.isScanning ? (
         <FloatingActionButton
-          onPress={()=>cancelScan()}
+          onPress={() => cancelScan()}
           icon={
             <ProgressRing
               progress={
-                scanProgress.totalFound > 0
-                  ? scanProgress.processed / scanProgress.totalFound
-                  : 0.5
+                scanProgress.totalFound > 0 ? scanProgress.processed / scanProgress.totalFound : 0.5
               }
               size={28}
               strokeWidth={3}

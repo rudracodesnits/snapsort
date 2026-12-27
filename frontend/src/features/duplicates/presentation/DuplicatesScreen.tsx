@@ -1,17 +1,11 @@
-import {useFocusEffect} from '@react-navigation/native'
+import { useFocusEffect } from '@react-navigation/native';
 /**
  * SnapSort AI — Duplicates Screen
  * Groups of similar screenshots with perceptual similarity scores and cleanup actions
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  Image,
-  StatusBar,
-} from 'react-native';
+import { View, StyleSheet, ScrollView, Image, StatusBar } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../app/navigation/types';
@@ -19,8 +13,8 @@ import Animated, { FadeInDown, Layout } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@core/theme';
-import {rows} from '@core/database/library';
-import {mapRow} from '../../scanner/data/ScreenshotDAO'
+import { rows } from '@core/database/library';
+import { mapRow } from '../../scanner/data/ScreenshotDAO';
 import { Screenshot, DuplicateGroup } from '@core/types';
 import { formatBytes, similarityToPercent } from '@core/utils';
 import {
@@ -47,10 +41,9 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
     duplicateGroups,
     isScanning,
     isLoading,
-    totalDuplicates,
+
     scanForDuplicates,
     loadDuplicateGroups,
-
   } = useDuplicateStore();
 
   const [groupScreenshots, setGroupScreenshots] = useState<Record<string, Screenshot[]>>({});
@@ -58,19 +51,26 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
 
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [toastVariant, setToastVariant] = useState<'success' | 'error' | 'warning' | 'info'>('info');
+  const [toastVariant, setToastVariant] = useState<'success' | 'error' | 'warning' | 'info'>(
+    'info',
+  );
 
-  const showToast = useCallback((msg: string, variant: 'success' | 'error' | 'warning' | 'info' = 'info') => {
-    setToastMessage(msg);
-    setToastVariant(variant);
-    setToastVisible(true);
-  }, []);
+  const showToast = useCallback(
+    (msg: string, variant: 'success' | 'error' | 'warning' | 'info' = 'info') => {
+      setToastMessage(msg);
+      setToastVariant(variant);
+      setToastVisible(true);
+    },
+    [],
+  );
 
   const fetchScreenshotsForGroups = useCallback(async () => {
     try {
       setLoadingScreenshots(true);
-      const mapped:Record<string,Screenshot[]>={}
-      const screenshots=rows('SELECT * FROM library WHERE is_duplicate=1').map(mapRow)
+      const mapped: Record<string, Screenshot[]> = {};
+      const screenshots = rows(
+        'SELECT s.*,o.extracted_text AS ocr_text FROM library s LEFT JOIN ocr_results o ON s.id=o.screenshot_id WHERE is_duplicate=1',
+      ).map(mapRow);
       for (const item of screenshots) {
         const gId = item.duplicateGroupId;
         if (gId) {
@@ -86,9 +86,11 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
     }
   }, []);
 
-  useFocusEffect(React.useCallback(() => {
-    loadDuplicateGroups();
-  }, [loadDuplicateGroups]));
+  useFocusEffect(
+    React.useCallback(() => {
+      loadDuplicateGroups();
+    }, [loadDuplicateGroups]),
+  );
 
   useEffect(() => {
     if (duplicateGroups.length > 0) {
@@ -99,7 +101,7 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
   }, [duplicateGroups, fetchScreenshotsForGroups]);
 
   const handleScan = async () => {
-    if(!await scanForDuplicates()) return;
+    if (!(await scanForDuplicates())) return;
     showToast('Scan completed. Duplicate groups updated.', 'success');
   };
 
@@ -107,24 +109,40 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
     const screenshots = groupScreenshots[group.id] || [];
     if (screenshots.length === 0) return null;
 
-    const repScreenshot = screenshots.find((s) => s.id === group.representativeId) || screenshots[0];
-    const totalSize = screenshots.reduce((sum, s) => sum + (s.isFavorite&&s.id!==repScreenshot.id?0:s.sizeBytes), 0);
+    const repScreenshot =
+      screenshots.find((s) => s.id === group.representativeId) || screenshots[0];
+    const totalSize = screenshots.reduce(
+      (sum, s) => sum + (s.isFavorite && s.id !== repScreenshot.id ? 0 : s.sizeBytes),
+      0,
+    );
     const potentialSavings = totalSize - repScreenshot.sizeBytes;
-    const similarityStr = group.similarityScore===1?'100%':similarityToPercent(Math.min(.99,group.similarityScore));
+    const similarityStr =
+      group.similarityScore === 1
+        ? '100%'
+        : similarityToPercent(Math.min(0.99, group.similarityScore));
 
     return (
       <Animated.View
         key={group.id}
-        entering={FadeInDown.delay(index * 55).springify()}
+        entering={FadeInDown.delay(Math.min(index, 5) * 55).springify()}
         layout={Layout.springify()}
       >
         <SurfaceCard elevation={1} padding={14} style={styles.card}>
           {/* Card header */}
           <View style={styles.cardHeader}>
             <View style={styles.badges}>
-              <View style={[styles.badge, { backgroundColor: `${theme.colors.error}14`, borderColor: `${theme.colors.error}30`, borderWidth: 1 }]}>
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    backgroundColor: `${theme.colors.error}14`,
+                    borderColor: `${theme.colors.error}30`,
+                    borderWidth: 1,
+                  },
+                ]}
+              >
                 <LabelSmall color={theme.colors.error} style={{ fontWeight: '600' }}>
-                  {screenshots.length} {group.similarityScore===1?'exact':'similar'}
+                  {screenshots.length} {group.similarityScore === 1 ? 'exact' : 'similar'}
                 </LabelSmall>
               </View>
               <View style={[styles.badge, { backgroundColor: theme.colors.primaryMuted }]}>
@@ -145,7 +163,9 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
                 <Image source={{ uri: item.uri }} style={styles.previewImage} />
                 {item.id === group.representativeId && (
                   <View style={[styles.bestBadge, { backgroundColor: theme.colors.primary }]}>
-                    <LabelSmall color="#FFFFFF" style={{ fontWeight: '600', fontSize: 10 }}>BEST</LabelSmall>
+                    <LabelSmall color="#FFFFFF" style={{ fontWeight: '600', fontSize: 10 }}>
+                      BEST
+                    </LabelSmall>
                   </View>
                 )}
               </View>
@@ -197,7 +217,9 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
         {duplicateGroups.length > 0 && !showLoading && (
           <Animated.View entering={FadeInDown.delay(80).springify()}>
             <SurfaceCard elevation={1} padding={14} style={styles.summaryCard}>
-              <View style={[styles.summaryIconCircle, { backgroundColor: theme.colors.primaryMuted }]}>
+              <View
+                style={[styles.summaryIconCircle, { backgroundColor: theme.colors.primaryMuted }]}
+              >
                 <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
                   <Path
                     d="M8 16H6C4.9 16 4 15.1 4 14V6C4 4.9 4.9 4 6 4H14C15.1 4 16 4.9 16 6V8M10 20H18C19.1 20 20 19.1 20 18V10C20 8.9 19.1 8 18 8H10C8.9 8 8 8.9 8 10V18C8 19.1 8.9 20 10 20Z"
@@ -209,7 +231,7 @@ export const DuplicatesScreen: React.FC<DuplicatesScreenProps> = () => {
               </View>
               <View style={styles.summaryText}>
                 <TitleSmall style={{ fontWeight: '600' }}>
-                  {totalDuplicates} duplicate groups found
+                  {duplicateGroups.length} groups for review
                 </TitleSmall>
                 <BodySmall color={theme.colors.onSurfaceVariant}>
                   Review below and remove unnecessary copies

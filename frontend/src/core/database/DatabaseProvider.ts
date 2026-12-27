@@ -25,16 +25,29 @@ export const initializeDatabase = async (): Promise<QuickSQLiteConnection> => {
 
     await runMigrations(db);
     // Probe the actual native library. Some Android builds omit FTS5.
-    try { db.execute('CREATE VIRTUAL TABLE temp.fts_probe USING fts5(t)'); }
-    catch { return db; }
+    try {
+      db.execute('CREATE VIRTUAL TABLE temp.fts_probe USING fts5(t)');
+    } catch {
+      return db;
+    }
     db.execute('DROP TABLE temp.fts_probe');
     if (!db.execute("SELECT name FROM sqlite_master WHERE name='ocr_fts'").rows?.length) {
-      withTransaction(conn=>{
-        conn.execute("CREATE VIRTUAL TABLE ocr_fts USING fts5(screenshot_id UNINDEXED, extracted_text,content='ocr_results',content_rowid='rowid')");
-        const add='INSERT INTO ocr_fts(rowid,screenshot_id,extracted_text) VALUES(new.rowid,new.screenshot_id,new.extracted_text);';
-        const remove="INSERT INTO ocr_fts(ocr_fts,rowid,screenshot_id,extracted_text) VALUES('delete',old.rowid,old.screenshot_id,old.extracted_text);";
-        for(const [event,body] of Object.entries({insert:add,delete:remove,update:remove+add})){
-          conn.execute(`CREATE TRIGGER ocr_fts_${event} AFTER ${event} ON ocr_results BEGIN ${body} END`);
+      withTransaction((conn) => {
+        conn.execute(
+          "CREATE VIRTUAL TABLE ocr_fts USING fts5(screenshot_id UNINDEXED, extracted_text,content='ocr_results',content_rowid='rowid')",
+        );
+        const add =
+          'INSERT INTO ocr_fts(rowid,screenshot_id,extracted_text) VALUES(new.rowid,new.screenshot_id,new.extracted_text);';
+        const remove =
+          "INSERT INTO ocr_fts(ocr_fts,rowid,screenshot_id,extracted_text) VALUES('delete',old.rowid,old.screenshot_id,old.extracted_text);";
+        for (const [event, body] of Object.entries({
+          insert: add,
+          delete: remove,
+          update: remove + add,
+        })) {
+          conn.execute(
+            `CREATE TRIGGER ocr_fts_${event} AFTER ${event} ON ocr_results BEGIN ${body} END`,
+          );
         }
         conn.execute("INSERT INTO ocr_fts(ocr_fts) VALUES('rebuild')");
       });
@@ -52,7 +65,9 @@ export const initializeDatabase = async (): Promise<QuickSQLiteConnection> => {
  */
 export const getDatabase = (): QuickSQLiteConnection => {
   if (!db) {
-    throw new Error('[DatabaseProvider] Database not initialized. Call initializeDatabase() first.');
+    throw new Error(
+      '[DatabaseProvider] Database not initialized. Call initializeDatabase() first.',
+    );
   }
   return db;
 };
@@ -70,9 +85,7 @@ export const closeDatabase = (): void => {
 /**
  * Execute a transaction with automatic rollback on failure
  */
-export const withTransaction = <T>(
-  callback: (database: QuickSQLiteConnection) => T,
-): T => {
+export const withTransaction = <T>(callback: (database: QuickSQLiteConnection) => T): T => {
   const database = getDatabase();
 
   try {
@@ -104,7 +117,6 @@ const runMigrations = async (database: QuickSQLiteConnection): Promise<void> => 
 
   const migrations = getMigrations();
   if (currentVersion > DATABASE.VERSION) throw new Error('Newer database version');
-  
 
   for (const migration of migrations) {
     if (migration.version > currentVersion) {
@@ -113,10 +125,7 @@ const runMigrations = async (database: QuickSQLiteConnection): Promise<void> => 
         for (const statement of migration.statements) {
           database.execute(statement);
         }
-        database.execute(
-          'INSERT INTO _migrations (version) VALUES (?);',
-          [migration.version],
-        );
+        database.execute('INSERT INTO _migrations (version) VALUES (?);', [migration.version]);
         database.execute('COMMIT;');
       } catch (error) {
         database.execute('ROLLBACK;');
@@ -271,17 +280,29 @@ const getMigrations = (): Migration[] => [
         ('col_archived', 'Archived', 'archived', 'archive');`,
     ],
   },
-  {version:2,statements:[
-    'ALTER TABLE screenshots ADD COLUMN available INTEGER NOT NULL DEFAULT 1',
-    'CREATE VIEW library AS SELECT * FROM screenshots WHERE available=1',
-    'CREATE INDEX IF NOT EXISTS screenshot_uri ON screenshots(uri)',
-    'CREATE INDEX IF NOT EXISTS screenshot_group ON screenshots(duplicate_group_id)',
-    'ALTER TABLE screenshots ADD COLUMN manual_category INTEGER DEFAULT 0',
-    'UPDATE screenshots SET manual_category=1 WHERE category_id IS NOT NULL',
-    'ALTER TABLE screenshots ADD COLUMN attempts INTEGER DEFAULT 0',
-    'ALTER TABLE screenshots ADD COLUMN manual_text INTEGER DEFAULT 0',
-    'CREATE TABLE cleanup_history(removed_at INTEGER, bytes INTEGER)',
-    'CREATE TABLE scan_state(id INTEGER PRIMARY KEY, cursor TEXT, watermark INTEGER)',
-    'CREATE TABLE classification_rules(term TEXT PRIMARY KEY, category_id TEXT REFERENCES categories(id) ON DELETE CASCADE)',
-  ]}
+  {
+    version: 2,
+    statements: [
+      'ALTER TABLE screenshots ADD COLUMN available INTEGER NOT NULL DEFAULT 1',
+      'CREATE VIEW library AS SELECT * FROM screenshots WHERE available=1',
+      'CREATE INDEX IF NOT EXISTS screenshot_uri ON screenshots(uri)',
+      'CREATE INDEX IF NOT EXISTS screenshot_group ON screenshots(duplicate_group_id)',
+      'ALTER TABLE screenshots ADD COLUMN manual_category INTEGER DEFAULT 0',
+      'UPDATE screenshots SET manual_category=1 WHERE category_id IS NOT NULL',
+      'ALTER TABLE screenshots ADD COLUMN attempts INTEGER DEFAULT 0',
+      'ALTER TABLE screenshots ADD COLUMN manual_text INTEGER DEFAULT 0',
+      'CREATE TABLE cleanup_history(removed_at INTEGER, bytes INTEGER)',
+      'CREATE TABLE scan_state(id INTEGER PRIMARY KEY, cursor TEXT, watermark INTEGER)',
+      'CREATE TABLE classification_rules(term TEXT PRIMARY KEY, category_id TEXT REFERENCES categories(id) ON DELETE CASCADE)',
+    ],
+  },
+  {
+    version: 3,
+    statements: [
+      'ALTER TABLE image_hashes ADD COLUMN luminance TEXT',
+      'UPDATE screenshots SET is_duplicate=0,duplicate_group_id=NULL WHERE is_duplicate=1',
+      'DELETE FROM duplicate_groups',
+      'CREATE INDEX IF NOT EXISTS ocr_work ON screenshots(available,manual_text,attempts,created_at)',
+    ],
+  },
 ];

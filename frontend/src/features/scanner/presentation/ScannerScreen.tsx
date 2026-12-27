@@ -1,18 +1,11 @@
-import {useFocusEffect} from '@react-navigation/native'
+import { useFocusEffect } from '@react-navigation/native';
 /**
  * SnapSort AI — Scanner (Gallery) Screen
  * Redesigned gallery with cleaner header, better selection toolbar, and improved states
  */
 
-import React, { useCallback,  useMemo, useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  Dimensions,
-  RefreshControl,
-  Pressable,
-  StatusBar,
-} from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, StyleSheet, Dimensions, RefreshControl, Pressable, StatusBar } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { FlashList } from '@shopify/flash-list';
@@ -42,10 +35,10 @@ import {
   Toast,
   GlassCard,
 } from '@shared/components';
-import {Organize} from './Organize'
-import {useOCR} from '../../ocr'
-import {membership} from '@core/database/library'
-import { cancelScan,useScannerStore } from './ScannerStore';
+import { Organize } from './Organize';
+import { useOCR } from '../../ocr';
+import { membership } from '@core/database/library';
+import { cancelScan, useScannerStore } from './ScannerStore';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const GRID_GAP = LAYOUT.GRID_GAP;
@@ -85,23 +78,30 @@ export const ScannerScreen: React.FC = () => {
 
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [toastVariant, setToastVariant] = useState<'success' | 'error' | 'warning' | 'info'>('info');
+  const [toastVariant, setToastVariant] = useState<'success' | 'error' | 'warning' | 'info'>(
+    'info',
+  );
 
-  const showToast = useCallback((msg: string, variant: 'success' | 'error' | 'warning' | 'info' = 'info') => {
-    setToastMessage(msg);
-    setToastVariant(variant);
-    setToastVisible(true);
-  }, []);
+  const showToast = useCallback(
+    (msg: string, variant: 'success' | 'error' | 'warning' | 'info' = 'info') => {
+      setToastMessage(msg);
+      setToastVariant(variant);
+      setToastVisible(true);
+    },
+    [],
+  );
 
-  const ocr=useOCR()
+  const ocr = useOCR();
   const handleDeleteSelected = useCallback(async () => {
-    const count=await deleteSelected()
-    if(count)showToast(`Moved ${count} to trash`,'success')
-  },[deleteSelected,showToast])
+    const count = await deleteSelected();
+    if (count) showToast(`Moved ${count} to trash`, 'success');
+  }, [deleteSelected, showToast]);
 
-  useFocusEffect(React.useCallback(() => {
-    loadScreenshots(1);
-  }, [loadScreenshots]));
+  useFocusEffect(
+    React.useCallback(() => {
+      loadScreenshots(1);
+    }, [loadScreenshots]),
+  );
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -160,12 +160,30 @@ export const ScannerScreen: React.FC = () => {
   const headerRightAction = useMemo(() => {
     if (isSelectionMode) {
       return (
-        <Pressable onPress={clearSelection} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel selection">
-          <LabelMedium color={theme.colors.primary} style={{ fontWeight: '600' }}>Cancel</LabelMedium>
+        <Pressable
+          onPress={clearSelection}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel selection"
+        >
+          <LabelMedium color={theme.colors.primary} style={{ fontWeight: '600' }}>
+            Cancel
+          </LabelMedium>
         </Pressable>
       );
     }
-    return <Pressable onPress={()=>{const store=useScannerStore.getState();store.setFilters({sortBy:store.currentFilters.sortBy==='size'?'created_at':'size'})}}><LabelMedium color={theme.colors.primary}>Sort ↕</LabelMedium></Pressable>
+    return (
+      <Pressable
+        onPress={() => {
+          const store = useScannerStore.getState();
+          store.setFilters({
+            sortBy: store.currentFilters.sortBy === 'size' ? 'created_at' : 'size',
+          });
+        }}
+      >
+        <LabelMedium color={theme.colors.primary}>Sort ↕</LabelMedium>
+      </Pressable>
+    );
   }, [isSelectionMode, clearSelection, theme.colors.primary]);
 
   const renderScanFAB = () => {
@@ -176,9 +194,7 @@ export const ScannerScreen: React.FC = () => {
           icon={
             <ProgressRing
               progress={
-                scanProgress.totalFound > 0
-                  ? scanProgress.processed / scanProgress.totalFound
-                  : 0.5
+                scanProgress.totalFound > 0 ? scanProgress.processed / scanProgress.totalFound : 0.5
               }
               size={28}
               strokeWidth={3}
@@ -193,7 +209,7 @@ export const ScannerScreen: React.FC = () => {
 
     return (
       <FloatingActionButton
-        onPress={()=>startScan()}
+        onPress={() => startScan()}
         icon={
           <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
             <Path
@@ -212,14 +228,24 @@ export const ScannerScreen: React.FC = () => {
   if (!isLoading && screenshots.length === 0) {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-        <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.colors.background} />
+        <StatusBar
+          barStyle={theme.isDark ? 'light-content' : 'dark-content'}
+          backgroundColor={theme.colors.background}
+        />
         {scanProgress.isScanning ? (
           <View style={styles.scanningContainer}>
-            <Animated.View entering={FadeInDown.duration(400).springify()} style={styles.scanningInner}>
+            <Animated.View
+              entering={FadeInDown.duration(400).springify()}
+              style={styles.scanningInner}
+            >
               <GlassCard animated style={styles.scanningCard}>
                 <View style={styles.scanningHeader}>
                   <ProgressRing
-                    progress={scanProgress.totalFound > 0 ? scanProgress.processed / scanProgress.totalFound : 0.1}
+                    progress={
+                      scanProgress.totalFound > 0
+                        ? scanProgress.processed / scanProgress.totalFound
+                        : 0.1
+                    }
                     size={72}
                     strokeWidth={6}
                     color={theme.colors.primary}
@@ -232,13 +258,19 @@ export const ScannerScreen: React.FC = () => {
                     </BodySmall>
                   </View>
                 </View>
-                <Pressable onPress={cancelScan}><TitleSmall color={theme.colors.primary}>Stop</TitleSmall></Pressable>
-                <View style={[styles.scanningStats, { borderTopColor: theme.colors.outlineVariant }]}>
+                <Pressable onPress={cancelScan}>
+                  <TitleSmall color={theme.colors.primary}>Stop</TitleSmall>
+                </Pressable>
+                <View
+                  style={[styles.scanningStats, { borderTopColor: theme.colors.outlineVariant }]}
+                >
                   <View style={styles.statItem}>
                     <Overline color={theme.colors.onSurfaceVariant}>Found</Overline>
                     <TitleSmall>{scanProgress.totalFound}</TitleSmall>
                   </View>
-                  <View style={[styles.statDivider, { backgroundColor: theme.colors.outlineVariant }]} />
+                  <View
+                    style={[styles.statDivider, { backgroundColor: theme.colors.outlineVariant }]}
+                  />
                   <View style={styles.statItem}>
                     <Overline color={theme.colors.onSurfaceVariant}>Processed</Overline>
                     <TitleSmall>{scanProgress.processed}</TitleSmall>
@@ -251,7 +283,7 @@ export const ScannerScreen: React.FC = () => {
           <EmptyState
             variant="scan-required"
             actionLabel="Scan Gallery"
-            onAction={()=>startScan()}
+            onAction={() => startScan()}
           />
         )}
       </View>
@@ -260,7 +292,10 @@ export const ScannerScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.colors.background} />
+      <StatusBar
+        barStyle={theme.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={theme.colors.background}
+      />
 
       <AnimatedHeader
         scrollY={scrollY}
@@ -295,8 +330,21 @@ export const ScannerScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
       />
 
-      {ocr.running&&<Pressable onPress={cancelScan} style={{position:'absolute',bottom:22,left:16,padding:12,borderRadius:14,backgroundColor:theme.colors.surface}}>
-       <LabelMedium>Reading text · {ocr.done} done · Pause</LabelMedium></Pressable>}
+      {ocr.running && (
+        <Pressable
+          onPress={cancelScan}
+          style={{
+            position: 'absolute',
+            bottom: 22,
+            left: 16,
+            padding: 12,
+            borderRadius: 14,
+            backgroundColor: theme.colors.surface,
+          }}
+        >
+          <LabelMedium>Reading text · {ocr.done} done · Pause</LabelMedium>
+        </Pressable>
+      )}
       {/* Scan FAB */}
       {!isSelectionMode && renderScanFAB()}
 
@@ -313,19 +361,26 @@ export const ScannerScreen: React.FC = () => {
             },
           ]}
         >
-          <TitleSmall color={theme.colors.onSurface}>
-            {selectedIds.size} selected
-          </TitleSmall>
+          <TitleSmall color={theme.colors.onSurface}>{selectedIds.size} selected</TitleSmall>
           <View style={styles.selectionActions}>
-            <Organize ids={Array.from(selectedIds)} done={()=>{clearSelection();void loadScreenshots()}}/>
+            <Organize
+              ids={Array.from(selectedIds)}
+              done={() => {
+                clearSelection();
+                void loadScreenshots();
+              }}
+            />
             {/* Favorite */}
             <Pressable
               onPress={() => {
                 const ids = Array.from(selectedIds);
-                membership('col_favorites',ids,true)
-                void loadScreenshots()
+                membership('col_favorites', ids, true);
+                void loadScreenshots();
                 clearSelection();
-                showToast(`Favorited ${ids.length} screenshot${ids.length !== 1 ? 's' : ''}`, 'success');
+                showToast(
+                  `Favorited ${ids.length} screenshot${ids.length !== 1 ? 's' : ''}`,
+                  'success',
+                );
               }}
               style={styles.selectionActionBtn}
               accessibilityRole="button"
@@ -344,7 +399,10 @@ export const ScannerScreen: React.FC = () => {
             {/* Delete */}
             <Pressable
               onPress={handleDeleteSelected}
-              style={[styles.selectionActionBtn, { backgroundColor: `${theme.colors.error}12`, borderRadius: 10 }]}
+              style={[
+                styles.selectionActionBtn,
+                { backgroundColor: `${theme.colors.error}12`, borderRadius: 10 },
+              ]}
               accessibilityRole="button"
               accessibilityLabel="Delete selected"
             >

@@ -4,18 +4,14 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, Pressable, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Dimensions } from 'react-native';
+import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import {
-  createBottomTabNavigator,
-  BottomTabBarProps,
-} from '@react-navigation/bottom-tabs';
-import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
+  createMaterialTopTabNavigator,
+  MaterialTopTabBarProps,
+} from '@react-navigation/material-top-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '@core/theme';
 import { MainTabParamList, CollectionsTabParamList, CleanupTabParamList } from './types';
@@ -157,11 +153,7 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
     >
       {/* Animated pill indicator */}
       <Animated.View
-        style={[
-          styles.pill,
-          { backgroundColor: theme.colors.tabBarIndicator },
-          pillStyle,
-        ]}
+        style={[styles.pill, { backgroundColor: theme.colors.tabBarIndicator }, pillStyle]}
       />
 
       {/* Tab items */}
@@ -191,6 +183,12 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
             <Animated.View style={styles.iconWrapper}>
               <IconComponent color={color} size={24} />
             </Animated.View>
+            <Text
+              numberOfLines={1}
+              style={{ fontSize: 10, color, fontWeight: isFocused ? '700' : '500' }}
+            >
+              {tab.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -200,82 +198,60 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
 
 // ─── Collections Top Tabs ────────────────────────────────────────────
 
-const CollectionsTopTabNavigator: React.FC = () => {
+function SectionTabs({ state, navigation }: MaterialTopTabBarProps) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
-
   return (
-    <CollectionsTopTab.Navigator
-      screenOptions={{
-        tabBarActiveTintColor: theme.colors.primary,
-        tabBarInactiveTintColor: theme.colors.onSurfaceVariant,
-        tabBarIndicatorStyle: {
-          backgroundColor: theme.colors.primary,
-          height: 2.5,
-          borderRadius: 2,
-          marginBottom: 0,
-        },
-        tabBarStyle: {
-          backgroundColor: theme.colors.background,
-          paddingTop: insets.top,
-          elevation: 0,
-          shadowOpacity: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.outlineVariant,
-        },
-        tabBarLabelStyle: {
-          fontFamily: 'Inter-SemiBold',
-          fontSize: 13,
-          letterSpacing: 0.1,
-          textTransform: 'none',
-        },
-        tabBarPressColor: theme.colors.primaryMuted,
-      }}
-    >
-      <CollectionsTopTab.Screen name="Folders" component={CollectionsScreen} />
-      <CollectionsTopTab.Screen name="Categories" component={CategoryScreen} />
-    </CollectionsTopTab.Navigator>
+    <View style={{ flexDirection: 'row', backgroundColor: theme.colors.background }}>
+      {state.routes.map((route, i) => {
+        const selected = i === state.index;
+        return (
+          <Pressable
+            key={route.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            onPress={() => {
+              const event = navigation.emit({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!selected && !event.defaultPrevented) navigation.navigate(route.name);
+            }}
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              paddingVertical: 14,
+              borderBottomWidth: 2,
+              borderBottomColor: selected ? theme.colors.primary : theme.colors.divider,
+            }}
+          >
+            <Text
+              style={{
+                color: selected ? theme.colors.primary : theme.colors.onSurfaceVariant,
+                fontWeight: '600',
+              }}
+            >
+              {route.name}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
-};
+}
 
-// ─── Cleanup Top Tabs ────────────────────────────────────────────────
-
-const CleanupTopTabNavigator: React.FC = () => {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-
-  return (
-    <CleanupTopTab.Navigator
-      screenOptions={{
-        tabBarActiveTintColor: theme.colors.primary,
-        tabBarInactiveTintColor: theme.colors.onSurfaceVariant,
-        tabBarIndicatorStyle: {
-          backgroundColor: theme.colors.primary,
-          height: 2.5,
-          borderRadius: 2,
-        },
-        tabBarStyle: {
-          backgroundColor: theme.colors.background,
-          paddingTop: insets.top,
-          elevation: 0,
-          shadowOpacity: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.outlineVariant,
-        },
-        tabBarLabelStyle: {
-          fontFamily: 'Inter-SemiBold',
-          fontSize: 13,
-          letterSpacing: 0.1,
-          textTransform: 'none',
-        },
-        tabBarPressColor: theme.colors.primaryMuted,
-      }}
-    >
-      <CleanupTopTab.Screen name="Overview" component={CleanupScreen} />
-      <CleanupTopTab.Screen name="Duplicates" component={DuplicatesScreen} />
-    </CleanupTopTab.Navigator>
-  );
-};
+const CollectionsTopTabNavigator = () => (
+  <CollectionsTopTab.Navigator tabBar={SectionTabs}>
+    <CollectionsTopTab.Screen name="Folders" component={CollectionsScreen} />
+    <CollectionsTopTab.Screen name="Categories" component={CategoryScreen} />
+  </CollectionsTopTab.Navigator>
+);
+const CleanupTopTabNavigator = () => (
+  <CleanupTopTab.Navigator tabBar={SectionTabs}>
+    <CleanupTopTab.Screen name="Overview" component={CleanupScreen} />
+    <CleanupTopTab.Screen name="Duplicates" component={DuplicatesScreen} />
+  </CleanupTopTab.Navigator>
+);
 
 // ─── Main Tab Navigator ──────────────────────────────────────────────
 

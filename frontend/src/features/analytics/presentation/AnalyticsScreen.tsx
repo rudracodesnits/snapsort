@@ -56,9 +56,8 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
     .filter(([slug]) => slug !== 'uncategorized')
     .reduce((sum, [, count]) => sum + count, 0);
 
-  const categorizedPercent = stats.totalScreenshots > 0
-    ? categorizedCount / stats.totalScreenshots
-    : 0;
+  const categorizedPercent =
+    stats.totalScreenshots > 0 ? categorizedCount / stats.totalScreenshots : 0;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -80,7 +79,13 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
         {/* Header */}
         <Animated.View entering={FadeInDown.duration(320)} style={styles.header}>
           {onBackPress && (
-            <Pressable onPress={onBackPress} hitSlop={8} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
+            <Pressable
+              onPress={onBackPress}
+              hitSlop={8}
+              style={styles.backButton}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
               <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
                 <Path
                   d="M15 19L8 12L15 5"
@@ -94,9 +99,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
           )}
           <View style={styles.headerText}>
             <HeadlineMedium>Analytics</HeadlineMedium>
-            <BodySmall color={theme.colors.onSurfaceVariant}>
-              Insights into your gallery
-            </BodySmall>
+            <BodySmall color={theme.colors.onSurfaceVariant}>Insights into your gallery</BodySmall>
           </View>
         </Animated.View>
 
@@ -158,9 +161,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
                 <TitleMedium style={styles.metricValue}>
                   {Math.round(categorizedPercent * 100)}%
                 </TitleMedium>
-                <BodySmall color={theme.colors.onSurfaceVariant}>
-                  of library sorted
-                </BodySmall>
+                <BodySmall color={theme.colors.onSurfaceVariant}>of library sorted</BodySmall>
               </View>
               <ProgressRing
                 progress={categorizedPercent}
@@ -174,10 +175,17 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
         </Animated.View>
 
         <SurfaceCard elevation={1} padding={14}>
-         <Overline>Storage by month captured</Overline>
-         {stats.monthly.map(m=><View key={m.month} style={styles.categoryRow}><LabelMedium style={{flex:1}}>{m.month}</LabelMedium><BodySmall>{formatBytes(m.bytes)}</BodySmall></View>)}
-         <BodySmall>{stats.groupCount} duplicate groups · {formatBytes(stats.removedBytes)} moved to trash</BodySmall>
-         <BodySmall>Trash may still use device space.</BodySmall>
+          <Overline>Storage by month captured</Overline>
+          {stats.monthly.map((m) => (
+            <View key={m.month} style={styles.categoryRow}>
+              <LabelMedium style={{ flex: 1 }}>{m.month}</LabelMedium>
+              <BodySmall>{formatBytes(m.bytes)}</BodySmall>
+            </View>
+          ))}
+          <BodySmall>
+            {stats.groupCount} duplicate groups · {formatBytes(stats.removedBytes)} moved to trash
+          </BodySmall>
+          <BodySmall>Trash may still use device space.</BodySmall>
         </SurfaceCard>
         {/* ── Category breakdown ── */}
         <Animated.View entering={FadeInDown.delay(320).springify()}>
@@ -197,16 +205,17 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBackPress })
                   .sort(([, a], [, b]) => b - a)
                   .filter(([, count]) => count > 0)
                   .map(([slug, count]) => {
-                    const config = CATEGORIES[slug as keyof typeof CATEGORIES] || CATEGORIES.uncategorized;
-                    const percentage = stats.totalScreenshots > 0
-                      ? (count / stats.totalScreenshots) * 100
-                      : 0;
+                    const config =
+                      CATEGORIES[slug as keyof typeof CATEGORIES] || CATEGORIES.uncategorized;
+                    const percentage =
+                      stats.totalScreenshots > 0 ? (count / stats.totalScreenshots) * 100 : 0;
 
                     return (
                       <View key={slug} style={styles.categoryRow}>
                         <View style={[styles.catDot, { backgroundColor: config.color }]} />
                         <LabelMedium color={theme.colors.onSurface} style={{ flex: 1 }}>
-                          {stats.breakdown.find(b=>b.slug===slug)?.name??config.name} · {formatBytes(stats.breakdown.find(b=>b.slug===slug)?.bytes??0)}
+                          {stats.breakdown.find((b) => b.slug === slug)?.name ?? config.name} ·{' '}
+                          {formatBytes(stats.breakdown.find((b) => b.slug === slug)?.bytes ?? 0)}
                         </LabelMedium>
                         <BodySmall color={theme.colors.onSurfaceVariant}>
                           {count.toLocaleString()}

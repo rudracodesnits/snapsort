@@ -229,10 +229,14 @@ export interface OCRQueueItem {
  */
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system';
-  includeFolders?:string;
-  excludeFolders?:string;
-  devanagari?:boolean;
-  oldDays?:number;
+  includeFolders?: string;
+  excludeFolders?: string;
+  devanagari?: boolean;
+  oldDays?: number;
+  background?: boolean;
+  chargingOnly?: boolean;
+  batterySaver?: boolean;
+  backgroundDuplicates?: boolean;
   autoScan: boolean;
   autoOCR: boolean;
   scanInterval: number;
@@ -267,9 +271,7 @@ export interface PaginatedResponse<T> {
 /**
  * Result type for operations that can fail
  */
-export type Result<T, E = Error> =
-  | { success: true; data: T }
-  | { success: false; error: E };
+export type Result<T, E = Error> = { success: true; data: T } | { success: false; error: E };
 
 /**
  * Image hash for perceptual comparison

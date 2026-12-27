@@ -36,34 +36,61 @@ export class ScreenshotDAO {
   async insertBatch(screenshots: Screenshot[]): Promise<number> {
     if (screenshots.length === 0) return 0;
 
-    return withTransaction( (db) => {
+    return withTransaction((db) => {
       let inserted = 0;
 
       for (const s of screenshots) {
-        const existing=db.execute('SELECT * FROM screenshots WHERE uri=?',[s.uri]).rows?.item(0);
-        if(existing){
-          if(existing.modified_at===s.modifiedAt && existing.size_bytes===s.sizeBytes && existing.filename===s.filename) continue;
-          db.execute('DELETE FROM image_hashes WHERE screenshot_id=?',[existing.id]);
-          if(!existing.manual_text) db.execute('DELETE FROM ocr_results WHERE screenshot_id=?',[existing.id]);
-          db.execute('UPDATE screenshots SET filename=?, width=?,height=?,size_bytes=?,modified_at=?,hash=NULL,is_duplicate=0,duplicate_group_id=NULL,attempts=0,category_id=CASE WHEN manual_category OR manual_text THEN category_id END WHERE id=?',[s.filename,s.width,s.height,s.sizeBytes,s.modifiedAt,existing.id]);
+        const existing = db.execute('SELECT * FROM screenshots WHERE uri=?', [s.uri]).rows?.item(0);
+        if (existing) {
+          if (
+            existing.modified_at === s.modifiedAt &&
+            existing.size_bytes === s.sizeBytes &&
+            existing.filename === s.filename
+          )
+            continue;
+          if (existing.duplicate_group_id) {
+            db.execute(
+              'UPDATE screenshots SET is_duplicate=0,duplicate_group_id=NULL WHERE duplicate_group_id=?',
+              [existing.duplicate_group_id],
+            );
+            db.execute('DELETE FROM duplicate_groups WHERE id=?', [existing.duplicate_group_id]);
+          }
+          db.execute('DELETE FROM image_hashes WHERE screenshot_id=?', [existing.id]);
+          if (!existing.manual_text)
+            db.execute('DELETE FROM ocr_results WHERE screenshot_id=?', [existing.id]);
+          db.execute(
+            'UPDATE screenshots SET filename=?, width=?,height=?,size_bytes=?,modified_at=?,hash=NULL,is_duplicate=0,duplicate_group_id=NULL,attempts=0,category_id=CASE WHEN manual_category OR manual_text THEN category_id END WHERE id=?',
+            [s.filename, s.width, s.height, s.sizeBytes, s.modifiedAt, existing.id],
+          );
           inserted++;
           continue;
         }
         db.execute(
-            `INSERT INTO screenshots (
+          `INSERT INTO screenshots (
               id, uri, filename, width, height, size_bytes,
               created_at, modified_at, hash, category_id,
               is_favorite, is_archived, is_duplicate,
               duplicate_group_id, thumbnail_uri
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-              s.id, s.uri, s.filename, s.width, s.height, s.sizeBytes,
-              s.createdAt, s.modifiedAt, s.hash, s.categoryId,
-              s.isFavorite ? 1 : 0, s.isArchived ? 1 : 0,
-              s.isDuplicate ? 1 : 0, s.duplicateGroupId, s.thumbnailUri,
-            ],
-          );
-          inserted++;
+          [
+            s.id,
+            s.uri,
+            s.filename,
+            s.width,
+            s.height,
+            s.sizeBytes,
+            s.createdAt,
+            s.modifiedAt,
+            s.hash,
+            s.categoryId,
+            s.isFavorite ? 1 : 0,
+            s.isArchived ? 1 : 0,
+            s.isDuplicate ? 1 : 0,
+            s.duplicateGroupId,
+            s.thumbnailUri,
+          ],
+        );
+        inserted++;
       }
 
       return inserted;
@@ -107,12 +134,15 @@ export class ScreenshotDAO {
       params.push(filters.dateRange.start, filters.dateRange.end);
     }
 
-    const whereClause = conditions.length > 0
-      ? `WHERE ${conditions.join(' AND ')}`
-      : '';
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const sortBy = filters?.sortBy==='size'?'size_bytes':filters?.sortBy==='name'?'filename':'created_at';
-    const sortOrder = filters?.sortOrder==='asc'?'asc':'desc';
+    const sortBy =
+      filters?.sortBy === 'size'
+        ? 'size_bytes'
+        : filters?.sortBy === 'name'
+          ? 'filename'
+          : 'created_at';
+    const sortOrder = filters?.sortOrder === 'asc' ? 'asc' : 'desc';
     const orderClause = `ORDER BY s.${sortBy} ${sortOrder.toUpperCase()}, s.id`;
 
     const offset = (page - 1) * pageSize;
@@ -212,10 +242,7 @@ export class ScreenshotDAO {
     if (setClauses.length === 0) return;
 
     params.push(id);
-    db.execute(
-      `UPDATE screenshots SET ${setClauses.join(', ')} WHERE id = ?`,
-      params,
-    );
+    db.execute(`UPDATE screenshots SET ${setClauses.join(', ')} WHERE id = ?`, params);
   }
 
   /**
@@ -236,10 +263,7 @@ export class ScreenshotDAO {
       'UPDATE screenshots SET is_favorite = CASE WHEN is_favorite = 1 THEN 0 ELSE 1 END WHERE id = ?',
       [id],
     );
-    const result = db.execute(
-      'SELECT is_favorite FROM library WHERE id = ?',
-      [id],
-    );
+    const result = db.execute('SELECT is_favorite FROM library WHERE id = ?', [id]);
     return Boolean(result.rows?.item(0)?.is_favorite);
   }
 
@@ -252,10 +276,7 @@ export class ScreenshotDAO {
       'UPDATE screenshots SET is_archived = CASE WHEN is_archived = 1 THEN 0 ELSE 1 END WHERE id = ?',
       [id],
     );
-    const result = db.execute(
-      'SELECT is_archived FROM library WHERE id = ?',
-      [id],
-    );
+    const result = db.execute('SELECT is_archived FROM library WHERE id = ?', [id]);
     return Boolean(result.rows?.item(0)?.is_archived);
   }
 
@@ -264,10 +285,7 @@ export class ScreenshotDAO {
    */
   async existsByUri(uri: string): Promise<boolean> {
     const db = getDatabase();
-    const result = db.execute(
-      'SELECT COUNT(*) as count FROM library WHERE uri = ?',
-      [uri],
-    );
+    const result = db.execute('SELECT COUNT(*) as count FROM library WHERE uri = ?', [uri]);
     return (result.rows?.item(0)?.count ?? 0) > 0;
   }
 

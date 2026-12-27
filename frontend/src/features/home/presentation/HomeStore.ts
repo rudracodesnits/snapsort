@@ -5,8 +5,8 @@
 
 import { create } from 'zustand';
 import { Screenshot } from '@core/types';
-import {stats as libraryStats,categories} from '@core/database/library';
-import {ScreenshotDAO} from '../../scanner/data/ScreenshotDAO'
+import { stats as libraryStats, categories } from '@core/database/library';
+import { ScreenshotDAO } from '../../scanner/data/ScreenshotDAO';
 
 export interface HomeStats {
   totalCount: number;
@@ -31,7 +31,6 @@ interface HomeState {
   loadHomeData: () => Promise<void>;
 }
 
-
 export const useHomeStore = create<HomeState>((set) => ({
   recentScreenshots: [],
   stats: null,
@@ -41,22 +40,24 @@ export const useHomeStore = create<HomeState>((set) => ({
   loadHomeData: async () => {
     set({ isLoading: true, error: null });
     try {
-      const recentScreenshots=(await new ScreenshotDAO().getPaginated(1,10,{isArchived:false})).data;
-      const backendStats=libraryStats()
-      const categoriesData=categories()
+      const recentScreenshots = (
+        await new ScreenshotDAO().getPaginated(1, 10, { isArchived: false })
+      ).data;
+      const backendStats = libraryStats();
+      const categoriesData = categories();
       // Uncategorized count
       const uncategorizedCount = backendStats.categoryDistribution['uncategorized'] || 0;
 
       // Filter and map categories for top 4
       const categoryStats = categoriesData
-        .filter(c => c.slug !== 'uncategorized')
-        .map(c => ({
+        .filter((c) => c.slug !== 'uncategorized')
+        .map((c) => ({
           id: c.id,
           name: c.name,
           color: c.color,
           count: backendStats.categoryDistribution[c.slug] || 0,
         }))
-        .filter(c => c.count > 0)
+        .filter((c) => c.count > 0)
         .sort((a, b) => b.count - a.count)
         .slice(0, 4);
 

@@ -1,18 +1,11 @@
-import {useFocusEffect} from '@react-navigation/native'
+import { useFocusEffect } from '@react-navigation/native';
 /**
  * SnapSort AI — Collection Detail Screen
  * Lists screenshots in a specific collection, with options to remove or favorite items
  */
 
-import React, { useCallback,  useMemo } from 'react';
-import {
-  View,
-  StyleSheet,
-  Dimensions,
-  RefreshControl,
-  Pressable,
-  StatusBar,
-} from 'react-native';
+import React, { useCallback, useMemo } from 'react';
+import { View, StyleSheet, Dimensions, RefreshControl, Pressable, StatusBar } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import Animated, {
   useSharedValue,
@@ -59,21 +52,19 @@ export const CollectionDetailScreen: React.FC<CollectionDetailScreenProps> = ({
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
 
-  const {
-    collectionScreenshots,
-    isLoading,
-    loadCollectionScreenshots,
-    removeFromCollection,
-  } = useCollectionStore();
+  const { collectionScreenshots, isLoading, loadCollectionScreenshots, removeFromCollection } =
+    useCollectionStore();
 
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [isSelectionMode, setIsSelectionMode] = React.useState(false);
 
-  useFocusEffect(React.useCallback(() => {
-    loadCollectionScreenshots(collection.id, 1);
-    setSelectedIds(new Set());
-    setIsSelectionMode(false);
-  }, [collection.id, loadCollectionScreenshots]));
+  useFocusEffect(
+    React.useCallback(() => {
+      loadCollectionScreenshots(collection.id, 1);
+      setSelectedIds(new Set());
+      setIsSelectionMode(false);
+    }, [collection.id, loadCollectionScreenshots]),
+  );
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -220,7 +211,11 @@ export const CollectionDetailScreen: React.FC<CollectionDetailScreenProps> = ({
           estimatedItemSize={ITEM_HEIGHT}
           onScroll={scrollHandler}
           scrollEventThrottle={16}
-          onEndReached={()=>{const n=collectionScreenshots.length;if(!isLoading&&n&&n%30===0)void loadCollectionScreenshots(collection.id,n/30+1)}}
+          onEndReached={() => {
+            const n = collectionScreenshots.length;
+            if (!isLoading && n && n % 30 === 0)
+              void loadCollectionScreenshots(collection.id, n / 30 + 1);
+          }}
           onEndReachedThreshold={0.5}
           contentContainerStyle={{
             paddingTop: 140 + insets.top,
@@ -251,9 +246,7 @@ export const CollectionDetailScreen: React.FC<CollectionDetailScreenProps> = ({
             },
           ]}
         >
-          <BodySmall color={theme.colors.onPrimaryContainer}>
-            {selectedIds.size} selected
-          </BodySmall>
+          <BodySmall color={theme.colors.onPrimaryContainer}>{selectedIds.size} selected</BodySmall>
           <View style={styles.selectionActions}>
             {collection.type === 'user' && (
               <Pressable onPress={handleRemoveSelected} style={styles.selectionAction}>

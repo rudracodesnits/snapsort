@@ -1,6 +1,8 @@
 package com.snapsortai
 
 import android.app.Activity
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
 import android.content.*
 import android.graphics.*
 import android.net.Uri
@@ -68,12 +70,42 @@ class LibraryModule(private val context: ReactApplicationContext) : ReactContext
         result
     }
 
+    @ReactMethod fun schedule(enabled: Boolean, charging: Boolean, saver: Boolean, p: Promise) {
+        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        if (!enabled) {
+            scheduler.cancel(4421)
+            p.resolve(true)
+            return
+        }
+        val spec = JobInfo.Builder(4421, ComponentName(context, IndexJob::class.java))
+            .setRequiresCharging(charging)
+            .setPeriodic(if (saver) 12 * 3600000L else 3 * 3600000L)
+        if (Build.VERSION.SDK_INT >= 26) spec.setRequiresBatteryNotLow(saver)
+        p.resolve(scheduler.schedule(spec.build()) == JobScheduler.RESULT_SUCCESS)
+    }
+
     @ReactMethod fun visible(p: Promise) = task(p) {
         val ids = Arguments.createArray()
         resolver.query(images,arrayOf("_id"),null,null,null)!!.use { c ->
             while(c.moveToNext()) ids.pushString(c.getString(0))
         }
         ids
+    }
+
+    @ReactMethod fun share(value: String, p: Promise) {
+        try {
+            val uri = Uri.parse(value)
+            require(ContentUris.withAppendedId(images, ContentUris.parseId(uri)) == uri)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = resolver.getType(uri) ?: "image/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            currentActivity!!.startActivity(Intent.createChooser(send, "Share screenshot"))
+            p.resolve(true)
+        } catch (_: Exception) {
+            p.reject("SHARE", "Unable to share photo.")
+        }
     }
 
     @ReactMethod fun trash(values: ReadableArray, p: Promise) {
@@ -116,6 +148,22 @@ class LibraryModule(private val context: ReactApplicationContext) : ReactContext
             opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1)*2
         opts.inJustDecodeBounds = false
         val bitmap = resolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it,null,opts)!! }
+        // Preserve coarse brightness changes that binary hashes miss on sparse screens.
+        val sums = IntArray(192)
+        val counts = IntArray(192)
+        val line = IntArray(bitmap.width)
+        val top = bitmap.height / 32
+        for (y in top until bitmap.height) {
+            bitmap.getPixels(line, 0, bitmap.width, 0, y, bitmap.width, 1)
+            val row = (y - top) * 16 / (bitmap.height - top)
+            for (x in line.indices) {
+                val tile = row * 12 + x * 12 / bitmap.width
+                val color = line[x]
+                sums[tile] += (299 * Color.red(color) + 587 * Color.green(color) + 114 * Color.blue(color)) / 1000
+                counts[tile]++
+            }
+        }
+        val luminance = String(CharArray(192) { (256 + sums[it] / counts[it].coerceAtLeast(1)).toChar() })
         val small = Bitmap.createScaledBitmap(bitmap,17,16,true)
         val pixels = IntArray(272)
         small.getPixels(pixels,0,17,0,0,17,16)
@@ -128,6 +176,7 @@ class LibraryModule(private val context: ReactApplicationContext) : ReactContext
         }
         Arguments.createMap().apply {
             putString("exact",digest.digest().joinToString("") { "%02x".format(it) })
+            putString("luminance", luminance)
             putString("avg",bits { gray[it] > mean })
             putString("diff",bits { gray[it] > gray[it+1] })
         }

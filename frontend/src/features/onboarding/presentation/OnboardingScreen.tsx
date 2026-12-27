@@ -4,28 +4,12 @@
  */
 
 import React, { useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  Pressable,
-
-  Alert,
-} from 'react-native';
-import {access} from '../../scanner/data/access'
-import Animated, {
-  FadeInRight,
-  FadeOutLeft,
-  Layout,
-} from 'react-native-reanimated';
+import { View, StyleSheet, Pressable, Alert } from 'react-native';
+import { access } from '../../scanner/data/access';
+import Animated, { FadeInRight, FadeOutLeft, Layout } from 'react-native-reanimated';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { useTheme } from '@core/theme';
-import {
-  GlassCard,
-  HeadlineMedium,
-  BodyMedium,
-  BodySmall,
-  Button,
-} from '@shared/components';
+import { GlassCard, HeadlineMedium, BodyMedium, BodySmall, Button } from '@shared/components';
 import { useSettingsStore } from '../../settings/presentation/SettingsStore';
 
 interface StepData {
@@ -39,53 +23,101 @@ export const OnboardingScreen: React.FC = () => {
   const { updateSettings } = useSettingsStore();
   const [activeStep, setActiveStep] = useState(0);
   const [storagePermissionGranted, setStoragePermissionGranted] = useState(false);
-  const requestStoragePermission=async()=>{
-    const grant=await access(true).catch(()=> 'none')
-    setStoragePermissionGranted(grant!=='none')
-    if(grant==='none') Alert.alert('Photo access off','You can continue and enable access later in Settings.')
-    if(grant==='partial') Alert.alert('Selected photos only','Only selected screenshots will be indexed.')
-  }
+  const requestStoragePermission = async () => {
+    const grant = await access(true).catch(() => 'none');
+    setStoragePermissionGranted(grant !== 'none');
+    if (grant === 'none')
+      Alert.alert('Photo access off', 'You can continue and enable access later in Settings.');
+    if (grant === 'partial')
+      Alert.alert('Selected photos only', 'Only selected screenshots will be indexed.');
+  };
 
   const steps: StepData[] = [
     {
       title: 'AI Auto-Categorization',
-      description: 'SnapSort automatically scans your phone, detects screenshots, and files them into smart folders (Receipts, Notes, Code snippets, Memes, etc.) using offline AI models.',
+      description:
+        'SnapSort automatically scans your phone, detects screenshots, and files them into smart folders (Receipts, Notes, Code snippets, Memes, etc.) using offline AI models.',
       illustration: (
         <Svg width={100} height={100} viewBox="0 0 24 24" fill="none">
-          <Rect x={3} y={3} width={18} height={18} rx={5} stroke={theme.colors.primary} strokeWidth={2} />
-          <Path d="M7 8H17M7 12H15M7 16H11" stroke={theme.colors.primary} strokeWidth={2} strokeLinecap="round" />
+          <Rect
+            x={3}
+            y={3}
+            width={18}
+            height={18}
+            rx={5}
+            stroke={theme.colors.primary}
+            strokeWidth={2}
+          />
+          <Path
+            d="M7 8H17M7 12H15M7 16H11"
+            stroke={theme.colors.primary}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
           <Circle cx={16} cy={15} r={3} stroke={theme.colors.secondary} strokeWidth={2} />
         </Svg>
       ),
     },
     {
       title: 'Deep OCR Content Search',
-      description: 'Search by words inside your screenshots. We perform offline Optical Character Recognition (OCR) to extract text, enabling you to search your screenshots by actual words inside them.',
+      description:
+        'Search by words inside your screenshots. We perform offline Optical Character Recognition (OCR) to extract text, enabling you to search your screenshots by actual words inside them.',
       illustration: (
         <Svg width={100} height={100} viewBox="0 0 24 24" fill="none">
           <Circle cx={11} cy={11} r={8} stroke={theme.colors.primary} strokeWidth={2} />
-          <Path d="M21 21L16.65 16.65" stroke={theme.colors.primary} strokeWidth={2} strokeLinecap="round" />
-          <Path d="M8 11H14M11 8V14" stroke={theme.colors.secondary} strokeWidth={2} strokeLinecap="round" />
+          <Path
+            d="M21 21L16.65 16.65"
+            stroke={theme.colors.primary}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+          <Path
+            d="M8 11H14M11 8V14"
+            stroke={theme.colors.secondary}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
         </Svg>
       ),
     },
     {
       title: 'Smart Cleanup & Space Saving',
-      description: 'Review similar, large or older screenshots. Android asks before moving photos to trash.',
+      description:
+        'Review similar, large or older screenshots. Android asks before moving photos to trash.',
       illustration: (
         <Svg width={100} height={100} viewBox="0 0 24 24" fill="none">
-          <Path d="M19 7L5 7M10 11V17M14 11V17M4 7L20 7M6 7L6 20C6 20.552 6.448 21 7 21L17 21C17.552 21 18 20.552 18 20L18 7" stroke={theme.colors.error} strokeWidth={2} strokeLinecap="round" />
-          <Path d="M9 7V4C9 3.448 9.448 3 10 3H14C14.552 3 15 3.448 15 4V7" stroke={theme.colors.error} strokeWidth={2} />
+          <Path
+            d="M19 7L5 7M10 11V17M14 11V17M4 7L20 7M6 7L6 20C6 20.552 6.448 21 7 21L17 21C17.552 21 18 20.552 18 20L18 7"
+            stroke={theme.colors.error}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+          <Path
+            d="M9 7V4C9 3.448 9.448 3 10 3H14C14.552 3 15 3.448 15 4V7"
+            stroke={theme.colors.error}
+            strokeWidth={2}
+          />
         </Svg>
       ),
     },
     {
       title: 'Permissions Setup',
-      description: 'Allow photo access for local indexing, or continue and choose photos later. Images and text stay on this device.',
+      description:
+        'Allow photo access for local indexing, or continue and choose photos later. Images and text stay on this device.',
       illustration: (
         <Svg width={100} height={100} viewBox="0 0 24 24" fill="none">
-          <Path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z" stroke={theme.colors.primary} strokeWidth={2} />
-          <Path d="M8 12L11 15L16 9" stroke={theme.colors.primary} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          <Path
+            d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"
+            stroke={theme.colors.primary}
+            strokeWidth={2}
+          />
+          <Path
+            d="M8 12L11 15L16 9"
+            stroke={theme.colors.primary}
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </Svg>
       ),
     },
@@ -140,7 +172,9 @@ export const OnboardingScreen: React.FC = () => {
           layout={Layout.springify()}
           style={styles.stepContainer}
         >
-          <View style={[styles.illustrationWrapper, { backgroundColor: `${theme.colors.primary}08` }]}>
+          <View
+            style={[styles.illustrationWrapper, { backgroundColor: `${theme.colors.primary}08` }]}
+          >
             {currentStep.illustration}
           </View>
 
@@ -148,7 +182,11 @@ export const OnboardingScreen: React.FC = () => {
             <HeadlineMedium style={styles.title} align="center">
               {currentStep.title}
             </HeadlineMedium>
-            <BodyMedium color={theme.colors.onSurfaceVariant} align="center" style={styles.description}>
+            <BodyMedium
+              color={theme.colors.onSurfaceVariant}
+              align="center"
+              style={styles.description}
+            >
               {currentStep.description}
             </BodyMedium>
 
@@ -171,11 +209,18 @@ export const OnboardingScreen: React.FC = () => {
                   <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M4 16L8.586 11.414C9.367 10.633 10.633 10.633 11.414 11.414L16 16M14 14L15.586 12.414C16.367 11.633 17.633 11.633 18.414 12.414L20 14M14 8H14.01M6 20H18C19.105 20 20 19.105 20 18V6C20 4.895 19.105 4 18 4H6C4.895 4 4 4.895 4 6V18C4 19.105 4.895 20 6 20Z"
-                      stroke={storagePermissionGranted ? theme.colors.success : theme.colors.onSurfaceVariant}
+                      stroke={
+                        storagePermissionGranted
+                          ? theme.colors.success
+                          : theme.colors.onSurfaceVariant
+                      }
                       strokeWidth={2}
                     />
                   </Svg>
-                  <BodySmall style={{ fontWeight: '600' }} color={storagePermissionGranted ? theme.colors.success : theme.colors.onSurface}>
+                  <BodySmall
+                    style={{ fontWeight: '600' }}
+                    color={storagePermissionGranted ? theme.colors.success : theme.colors.onSurface}
+                  >
                     {storagePermissionGranted ? 'Storage Authorized' : 'Grant Storage Access'}
                   </BodySmall>
                 </Pressable>

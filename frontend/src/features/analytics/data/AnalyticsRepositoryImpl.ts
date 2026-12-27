@@ -1,4 +1,4 @@
-import {stats} from '@core/database/library';
+import { stats } from '@core/database/library';
 import { Result } from '@core/types';
 import { success, failure } from '@core/utils';
 
@@ -7,10 +7,10 @@ export interface CategoryDistribution {
 }
 
 export interface AnalyticsStats {
-  monthly:{month:string;bytes:number}[]
-  breakdown:{slug:string;name:string;bytes:number}[]
-  groupCount:number
-  removedBytes:number
+  monthly: { month: string; bytes: number }[];
+  breakdown: { slug: string; name: string; bytes: number }[];
+  groupCount: number;
+  removedBytes: number;
   totalScreenshots: number;
   totalSizeBytes: number;
   duplicateCount: number;

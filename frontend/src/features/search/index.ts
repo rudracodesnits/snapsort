@@ -4,7 +4,7 @@
  */
 
 import { create } from 'zustand';
-import {localSearch} from './local'
+import { localSearch } from './local';
 import { SearchResult, SearchQuery, Result, CategorySlug } from '@core/types';
 import { SEARCH, CATEGORIES } from '@core/constants';
 import { success, failure } from '@core/utils';
@@ -63,15 +63,18 @@ export class SearchEngine {
 
     // Clean up the text query — remove common search prefixes
     textQuery = textQuery
-      .replace(/^(find|show|search|get|look for|display|list)\s+(all\s+)?(screenshots?\s+)?(containing|with|from|of|about)?\s*/i, '')
+      .replace(
+        /^(find|show|search|get|look for|display|list)\s+(all\s+)?(screenshots?\s+)?(containing|with|from|of|about)?\s*/i,
+        '',
+      )
       .trim();
 
     return { textQuery, categoryFilter, intentKeywords };
   }
 
-  async search(query:SearchQuery):Promise<SearchResult[]>{
-   const parsed=this.parseQuery(query.text)
-   return localSearch(query,parsed.textQuery,parsed.categoryFilter)
+  async search(query: SearchQuery): Promise<SearchResult[]> {
+    const parsed = this.parseQuery(query.text);
+    return localSearch(query, parsed.textQuery, parsed.categoryFilter);
   }
 
   /**
@@ -98,7 +101,6 @@ export class SearchEngine {
 
     return suggestions.slice(0, SEARCH.MAX_SUGGESTIONS);
   }
-
 }
 
 // ─── Search Repository ──────────────────────────────────────────────
@@ -152,7 +154,7 @@ interface SearchState {
   hasSearched: boolean;
 
   setQuery: (query: string) => void;
-  performSearch: (more?:boolean) => Promise<void>;
+  performSearch: (more?: boolean) => Promise<void>;
   loadSuggestions: (partial: string) => Promise<void>;
   loadRecentSearches: () => void;
   clearSearch: () => void;
@@ -169,10 +171,10 @@ export const useSearchStore = create<SearchState>((set, get) => ({
   isSearching: false,
   hasSearched: false,
 
-  setQuery: (query: string) => set({ query,results:[],hasSearched:false }),
+  setQuery: (query: string) => set({ query, results: [], hasSearched: false }),
 
-  performSearch: async (more=false) => {
-    if(more&&get().isSearching)return
+  performSearch: async (more = false) => {
+    if (more && get().isSearching) return;
     const { query } = get();
     if (query.trim().length < SEARCH.MIN_QUERY_LENGTH) return;
 
@@ -186,14 +188,15 @@ export const useSearchStore = create<SearchState>((set, get) => ({
       sortBy: 'relevance',
       sortOrder: 'desc',
       limit: SEARCH.RESULTS_PAGE_SIZE,
-      offset:more?get().results.length:0,
+      offset: more ? get().results.length : 0,
     };
 
     const result = await searchRepository.search(searchQuery);
 
     if (result.success) {
-      if(query===get().query)set({results:more?[...get().results,...result.data]:result.data})
-      if(!more&&!/[0-9@]|otp|password|pin\b/i.test(query))searchRepository.addToHistory(query);
+      if (query === get().query)
+        set({ results: more ? [...get().results, ...result.data] : result.data });
+      if (!more && !/[0-9@]|otp|password|pin\b/i.test(query)) searchRepository.addToHistory(query);
     }
 
     set({ isSearching: false });
